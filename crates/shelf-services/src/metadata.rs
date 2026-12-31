@@ -440,7 +440,7 @@ fn https_get_json(host: &str, path: &str) -> CwResult<String> {
         .map_err(|e| CwError::Internal(format!("TLS handshake failed: {e}")))?;
 
     let req = format!(
-        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Calibre-Web-RS/0.6.28\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Calibre-Web-RS/1.0.0\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
     );
     tls.write_all(req.as_bytes())
         .map_err(|e| CwError::Internal(e.to_string()))?;

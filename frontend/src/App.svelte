@@ -473,6 +473,7 @@
   let ftsHits = $state<{ book_id: number; title: string; authors: string; snippet: string }[]>([]);
   let ftsLoading = $state(false);
   let adminTab = $state<AdminTab>('overview');
+  let profileTab = $state<'account' | 'security' | 'library' | 'kosync' | 'devices' | 'reading'>('account');
   let libraries = $state<LibraryInfo[]>([]);
   let personalLibrariesEnabled = $state(false);
   let activeLibraryId = $state<string>('all');
@@ -746,7 +747,7 @@
     if (p === '/me') { section = 'profile'; return; }
     if (p === '/stats') {
       if (isAdmin) { adminTab = 'stats'; section = 'admin'; }
-      else { section = 'profile'; }
+      else { profileTab = 'reading'; section = 'profile'; }
       return;
     }
     if (p === '/hot') { section = 'hot'; await loadCatalog(); return; }
@@ -1037,7 +1038,18 @@
     else if (next === 'unread') pushUrl('/unreadbooks');
     else if (next === 'archived') pushUrl('/archived');
     else if (next === 'downloads') pushUrl('/downloadlist');
-    else if (next === 'about') pushUrl('/stats');
+    else if (next === 'about') {
+      if (isAdmin) {
+        adminTab = 'stats';
+        section = 'admin';
+        pushUrl('/admin/stats');
+      } else {
+        profileTab = 'reading';
+        section = 'profile';
+        pushUrl('/stats');
+      }
+      return;
+    }
     else if (next === 'admin') pushUrl(adminTabPath(adminTab));
     else if (next === 'profile') pushUrl('/me');
     else if (next === 'shelf' && shelf) pushUrl(`/shelf/${shelf.id}`);
@@ -1794,6 +1806,7 @@
             {einkMode}
             {defaultPerPage}
             {perPageOverride}
+            initialTab={profileTab}
             onBack={() => goSection('books')}
             onUserUpdated={async (u) => {
               user = u;
@@ -1835,6 +1848,7 @@
             {shelves}
             isRead={readIds.has(activeBook.id)}
             isArchived={archivedIds.has(activeBook.id)}
+            progress={readingProgress[String(activeBook.id)] || 0}
             mailConfigured={!!info?.mail_configured}
             defaultConvertEngine={info?.default_convert_engine || 'auto'}
             {activeLibraryId}

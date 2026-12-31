@@ -15,6 +15,7 @@ pub const STATE_OFFERED: &str = "offered";
 pub const STATE_DECLINED: &str = "declined";
 
 const SETTING_PERSONAL: &str = "libraries_personal_enabled";
+const SETTING_DEFAULT_VIEW: &str = "libraries_default_view";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryRow {
@@ -76,6 +77,29 @@ impl AppDb {
             .flatten()
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false)
+    }
+
+    /// Returns `"all"` or `"own"` (default `"own"`).
+    pub fn libraries_default_view(&self) -> String {
+        match self
+            .get_extra_setting(SETTING_DEFAULT_VIEW)
+            .ok()
+            .flatten()
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("all") => "all".to_string(),
+            _ => "own".to_string(),
+        }
+    }
+
+    pub fn set_libraries_default_view(&self, view: &str) -> CwResult<()> {
+        let norm = if view.trim().eq_ignore_ascii_case("all") {
+            "all"
+        } else {
+            "own"
+        };
+        self.set_extra_setting(SETTING_DEFAULT_VIEW, norm)
     }
 
     pub fn set_libraries_personal_enabled(&self, on: bool, max_book_id: i64) -> CwResult<()> {

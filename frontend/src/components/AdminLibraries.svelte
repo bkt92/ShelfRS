@@ -13,6 +13,7 @@
 
   let loading = $state(true);
   let personalEnabled = $state(false);
+  let defaultView = $state<'own' | 'all'>('own');
   let shared = $state<{ id: number; name: string; icon: string; count: number }[]>([]);
   let people = $state<
     {
@@ -39,6 +40,7 @@
     try {
       const res = await api.adminLibraries();
       personalEnabled = res.personal_enabled;
+      defaultView = res.default_view === 'all' ? 'all' : 'own';
       shared = res.shared;
       people = res.people;
     } catch (e) {
@@ -55,10 +57,27 @@
   async function togglePersonal() {
     try {
       const next = !personalEnabled;
-      await api.adminSaveLibrarySettings(next);
+      await api.adminSaveLibrarySettings({ personal_enabled: next });
       personalEnabled = next;
       notify('success', next ? tr('Personal libraries enabled') : tr('Personal libraries disabled'));
       await load();
+      onChanged?.();
+    } catch (e) {
+      notify('error', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function setDefaultView(next: 'own' | 'all') {
+    if (defaultView === next) return;
+    try {
+      const res = await api.adminSaveLibrarySettings({ default_view: next });
+      defaultView = res.default_view === 'all' ? 'all' : 'own';
+      notify(
+        'success',
+        defaultView === 'all'
+          ? tr('Default library view set to All Books')
+          : tr('Default library view set to My Library')
+      );
       onChanged?.();
     } catch (e) {
       notify('error', e instanceof Error ? e.message : String(e));
@@ -111,7 +130,7 @@
 
 <div class="space-y-6">
   <!-- Personal Libraries toggle -->
-  <section class="sr-card p-5 space-y-2">
+  <section class="sr-card p-5 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-base font-semibold">{tr('A library per person')}</h2>
@@ -128,6 +147,37 @@
       >
         {personalEnabled ? tr('Enabled') : tr('Enable')}
       </button>
+    </div>
+
+    <div class="pt-3 border-t sr-border flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="text-sm font-semibold">{tr('Default Library View')}</div>
+        <p class="text-xs sr-muted mt-0.5">
+          {personalEnabled
+            ? tr('Choose which view adults open by default on login. Child accounts always open their own library.')
+            : tr('Enable personal libraries above to default adults to My Library.')}
+        </p>
+      </div>
+      <div class="inline-flex rounded-xl border sr-border bg-[var(--sr-surface-alt)] p-0.5 shrink-0">
+        <button
+          type="button"
+          onclick={() => void setDefaultView('own')}
+          class="px-3 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer {defaultView === 'own'
+            ? 'sr-chip-active shadow-2xs'
+            : 'sr-muted hover:text-[var(--sr-ink)]'}"
+        >
+          {tr('My Library')}
+        </button>
+        <button
+          type="button"
+          onclick={() => void setDefaultView('all')}
+          class="px-3 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer {defaultView === 'all'
+            ? 'sr-chip-active shadow-2xs'
+            : 'sr-muted hover:text-[var(--sr-ink)]'}"
+        >
+          {tr('All Books')}
+        </button>
+      </div>
     </div>
   </section>
 

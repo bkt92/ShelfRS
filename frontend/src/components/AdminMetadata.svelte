@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '../api';
+  import { tr } from '../i18n.svelte';
   import Icons from './Icons.svelte';
 
   type ProviderRow = {
@@ -252,7 +253,7 @@
 
 <div class="space-y-5">
   {#if loading}
-    <div class="sr-card py-12 text-center text-sm sr-muted">Loading metadata providers…</div>
+    <div class="sr-card py-12 text-center text-sm sr-muted">{tr('Loading metadata providers…')}</div>
   {:else}
     <!-- Default Provider & Fallback Order -->
     <section class="sr-card p-5 space-y-5">
@@ -279,7 +280,7 @@
           >
             {#if enabledInAll.length > 0}
               <option value="all">
-                All included ({enabledInAll.length} sources)
+                {tr('All included')} ({enabledInAll.length})
               </option>
             {/if}
             {#each enabledProviders as p (p.id)}
@@ -404,16 +405,16 @@
                 <code class="text-[10px] font-mono sr-muted">{p.id}</code>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold {badge.cls}">{badge.label}</span>
                 {#if p.include_in_all}
-                  <span class="px-2 py-0.5 rounded-full text-[10px] sr-badge-accent font-medium">In All</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] sr-badge-accent font-medium">{tr('In All')}</span>
                 {/if}
                 {#if p.requires_api_key}
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold {hasKeyNow ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'}">
-                    {hasSavedKey ? 'API Key OK' : hasKeyNow ? 'API Key ready (save to apply)' : 'API Key required'}
+                    {hasSavedKey ? tr('API Key OK') : hasKeyNow ? tr('API Key ready (save to apply)') : tr('API Key required')}
                   </span>
                 {/if}
               </div>
 
-              <label class="inline-flex items-center gap-2 text-xs font-medium shrink-0 {!p.manifest_enabled || blockedByKey ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}" title={blockedByKey ? 'Enter an API key below to enable this provider' : ''}>
+              <label class="inline-flex items-center gap-2 text-xs font-medium shrink-0 {!p.manifest_enabled || blockedByKey ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}" title={blockedByKey ? tr('Enter an API key below to enable this provider') : ''}>
                 <input
                   type="checkbox"
                   checked={isEnabled}
@@ -421,7 +422,7 @@
                   onchange={() => toggleEnabled(p.id)}
                   class="sr-accent-check w-4 h-4 rounded disabled:opacity-50"
                 />
-                <span>{!p.manifest_enabled ? 'Disabled in manifest' : blockedByKey ? 'Key required to enable' : isEnabled ? 'Enabled' : 'Disabled'}</span>
+                <span>{!p.manifest_enabled ? tr('Disabled in manifest') : blockedByKey ? tr('Key required to enable') : isEnabled ? tr('Enabled') : tr('Disabled')}</span>
               </label>
             </div>
 
@@ -434,14 +435,14 @@
                 <input
                   type={revealKeys[p.id] ? 'text' : 'password'}
                   bind:value={apiKeyDrafts[p.id]}
-                  placeholder={hasSavedKey ? 'Key saved — enter new value to replace' : p.requires_api_key ? 'Enter required API key…' : 'Optional API key'}
+                  placeholder={hasSavedKey ? tr('Key saved — enter new value to replace') : p.requires_api_key ? tr('Enter required API key…') : tr('Optional API key')}
                   class="sr-input w-full px-3 py-1.5 pr-9 font-mono text-xs"
                 />
                 <button
                   type="button"
                   onclick={() => (revealKeys = { ...revealKeys, [p.id]: !revealKeys[p.id] })}
                   class="absolute right-2 top-1/2 -translate-y-1/2 p-1 sr-muted hover:text-[var(--sr-ink)]"
-                  aria-label={revealKeys[p.id] ? 'Hide key' : 'Show key'}
+                  aria-label={revealKeys[p.id] ? tr('Hide key') : tr('Show key')}
                 >
                   <Icons name={revealKeys[p.id] ? 'eye-off' : 'eye'} class="w-3.5 h-3.5" />
                 </button>
@@ -451,9 +452,9 @@
                   type="button"
                   onclick={() => markClearKey(p.id)}
                   class="px-2.5 py-1.5 text-xs rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                >Clear Key</button>
+                >{tr('Clear Key')}</button>
               {:else if keyCleared}
-                <span class="text-[11px] text-amber-700 dark:text-amber-400">Will clear on save</span>
+                <span class="text-[11px] text-amber-700 dark:text-amber-400">{tr('Will clear on save')}</span>
               {/if}
             </div>
           </div>
@@ -462,7 +463,7 @@
 
       <div class="pt-4 border-t sr-border flex justify-end">
         <button type="button" onclick={save} disabled={saving} class="sr-accent-btn px-5 py-2 text-sm font-semibold rounded-xl disabled:opacity-50">
-          {saving ? 'Saving…' : 'Save Metadata Settings'}
+          {saving ? tr('Saving…') : tr('Save Metadata Settings')}
         </button>
       </div>
     </section>
@@ -470,12 +471,12 @@
     <!-- Live Test Search -->
     <section class="sr-card p-5 space-y-3">
       <div>
-        <h2 class="font-editorial font-bold text-base">Test Metadata Search</h2>
-        <p class="text-xs sr-muted mt-0.5">Save your settings above first, then test how default provider &amp; fallback behave.</p>
+        <h2 class="font-editorial font-bold text-base">{tr('Test Metadata Search')}</h2>
+        <p class="text-xs sr-muted mt-0.5">{tr('Save your settings above first, then test how default provider & fallback behave.')}</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <select bind:value={testProvider} class="sr-input px-3 py-1.5 text-xs">
-          <option value="all">All included</option>
+          <option value="all">{tr('All included')}</option>
           {#each enabledProviders as p (p.id)}
             <option value={p.id}>{p.name}</option>
           {/each}
@@ -487,23 +488,23 @@
           onkeydown={(e) => { if (e.key === 'Enter') void runTestSearch(); }}
         />
         <button type="button" onclick={runTestSearch} disabled={testing || !testQuery.trim()} class="sr-btn-secondary px-4 py-1.5 text-xs font-semibold rounded-xl disabled:opacity-50">
-          {testing ? 'Searching…' : 'Test Search'}
+          {testing ? tr('Searching…') : tr('Test Search')}
         </button>
       </div>
 
       {#if testResult}
         <div class="rounded-xl border px-3.5 py-2.5 text-xs space-y-1.5 {testResult.ok ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200' : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'}">
           {#if testResult.error}
-            <div><strong>Error:</strong> {testResult.error}</div>
+            <div><strong>{tr('Error')}:</strong> {testResult.error}</div>
           {:else}
             <div class="font-semibold">
-              Found {testResult.count} result(s) via <code>{testResult.used_provider}</code>
+              {tr('Found')} {testResult.count} {tr('results via')} <code>{testResult.used_provider}</code>
               {#if testResult.fallback_used}
-                <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-[10px]">Fallback triggered</span>
+                <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-[10px]">{tr('Fallback triggered')}</span>
               {/if}
             </div>
             {#if testResult.attempted && testResult.attempted.length > 0}
-              <div class="text-[11px] opacity-80">Attempted: {testResult.attempted.join(' → ')}</div>
+              <div class="text-[11px] opacity-80">{tr('Attempted')}: {testResult.attempted.join(' → ')}</div>
             {/if}
             {#if testResult.sample && testResult.sample.length > 0}
               <ul class="list-disc pl-4 space-y-0.5 text-[11px]">

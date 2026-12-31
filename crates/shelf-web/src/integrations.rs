@@ -380,23 +380,6 @@ async fn gdrive_watch_callback(State(state): State<AppState>, headers: HeaderMap
 
 // ---------- OAuth2 (cps/oauth_bb.py) ----------
 
-fn request_base_url(headers: &HeaderMap) -> String {
-    let host = headers
-        .get("x-forwarded-host")
-        .or_else(|| headers.get(header::HOST))
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').next().unwrap_or(s).trim())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("localhost:8083");
-    let proto = headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').next().unwrap_or(s).trim())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("http");
-    format!("{proto}://{host}")
-}
-
 // ---------- Custom OAuth2 / OIDC (Authelia, Authentik, Keycloak, etc.) ----------
 
 const OIDC_CONFIG_KEY: &str = "custom_oauth_config";
@@ -433,12 +416,12 @@ fn save_oidc_config(state: &AppState, cfg: &oauth::OidcProviderConfig) -> Result
         .map_err(|e| e.to_string())
 }
 
-fn effective_redirect_uri(headers: &HeaderMap, cfg: &oauth::OidcProviderConfig) -> String {
+fn effective_redirect_uri(state: &AppState, headers: &HeaderMap, cfg: &oauth::OidcProviderConfig) -> String {
     let ov = cfg.redirect_uri_override.trim();
     if !ov.is_empty() {
         return ov.to_string();
     }
-    format!("{}/auth/oidc/callback", request_base_url(headers))
+    format!("{}/auth/oidc/callback", state.effective_base_url(headers))
 }
 
 fn safe_next_path(raw: Option<&str>) -> String {
@@ -504,7 +487,7 @@ fn start_oidc_flow(
     if cfg.client_id.trim().is_empty() || cfg.authorization_url.trim().is_empty() || cfg.token_url.trim().is_empty() {
         return Redirect::to("/login?error=oauth_config").into_response();
     }
-    let redirect_uri = effective_redirect_uri(headers, &cfg);
+    let redirect_uri = effective_redirect_uri(state, headers, &cfg);
     let state_tok = random_token_hex(24);
     let (code_verifier, code_challenge) = if cfg.use_pkce {
         let v = random_token_hex(32);
@@ -875,7 +858,7 @@ async fn admin_get_oidc(
         return r;
     }
     let cfg = load_oidc_config(&state);
-    let cb = format!("{}/auth/oidc/callback", request_base_url(&headers));
+    let cb = format!("{}/auth/oidc/callback", state.effective_base_url(&headers));
     Json(oidc_config_json(&cfg, &cb)).into_response()
 }
 
@@ -939,7 +922,7 @@ async fn admin_save_oidc(
     if let Err(e) = save_oidc_config(&state, &cfg) {
         return json_error(StatusCode::INTERNAL_SERVER_ERROR, e);
     }
-    let cb = format!("{}/auth/oidc/callback", request_base_url(&headers));
+    let cb = format!("{}/auth/oidc/callback", state.effective_base_url(&headers));
     Json(serde_json::json!({ "ok": true, "config": oidc_config_json(&cfg, &cb) })).into_response()
 }
 
@@ -991,7 +974,7 @@ async fn oauth_link_provider(
         );
     }
 
-    let redirect_uri = format!("{}/link/{provider_name}", request_base_url(&headers));
+    let redirect_uri = format!("{}/link/{provider_name}", state.effective_base_url(&headers));
     let Some(code) = params.get("code").filter(|s| !s.is_empty()).cloned() else {
         let state_tok = uuid::Uuid::new_v4().to_string();
         let auth_url = if provider_name == "github" {

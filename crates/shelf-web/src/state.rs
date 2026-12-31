@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use axum::http::{header, HeaderMap};
 use parking_lot::RwLock;
 
 use shelf_auth::{Fernet, SessionManager};
@@ -22,5 +23,28 @@ pub struct AppState {
 impl AppState {
     pub fn current_calibre_db(&self) -> Option<CalibreDb> {
         self.calibre_db.read().clone()
+    }
+
+    /// Returns the configured Public URL (without trailing slash) if set,
+    /// otherwise derives the base URL from forwarded/host request headers.
+    pub fn effective_base_url(&self, headers: &HeaderMap) -> String {
+        let configured = self.app_db.public_url();
+        if !configured.is_empty() {
+            return configured;
+        }
+        let host = headers
+            .get("x-forwarded-host")
+            .or_else(|| headers.get(header::HOST))
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.split(',').next().unwrap_or(s).trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("localhost:8083");
+        let proto = headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.split(',').next().unwrap_or(s).trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("http");
+        format!("{proto}://{host}")
     }
 }

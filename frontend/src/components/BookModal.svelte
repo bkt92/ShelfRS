@@ -15,6 +15,7 @@
     shelves,
     isRead,
     isArchived,
+    progress = 0,
     mailConfigured,
     defaultConvertEngine = 'auto',
     activeLibraryId = 'all',
@@ -30,6 +31,7 @@
     shelves: Shelf[];
     isRead: boolean;
     isArchived: boolean;
+    progress?: number;
     mailConfigured: boolean;
     defaultConvertEngine?: 'auto' | 'calibre' | 'boko';
     activeLibraryId?: string;
@@ -76,14 +78,53 @@
     }
   }
 
+  let syncedPct = $state<number | null>(null);
+  let syncedDevice = $state('');
+  let syncSeq = 0;
+
+  async function refreshBookSyncProgress(cur: Book) {
+    if (!user || !isLoggedIn || !cur.formats?.length) {
+      syncedPct = null;
+      syncedDevice = '';
+      return;
+    }
+    const seq = ++syncSeq;
+    const fmt = cur.formats[0].format.toLowerCase();
+    try {
+      const res = await api.getSyncProgress(cur.id, fmt);
+      if (seq !== syncSeq) return;
+      if (res.kosync && typeof res.kosync.percentage === 'number' && res.kosync.percentage > 0) {
+        syncedPct = Math.min(100, Math.round(res.kosync.percentage * 100));
+        syncedDevice = res.kosync.device || '';
+      } else {
+        syncedPct = null;
+        syncedDevice = '';
+      }
+    } catch {
+      if (seq === syncSeq) {
+        syncedPct = null;
+        syncedDevice = '';
+      }
+    }
+  }
+
+  const displayProgress = $derived.by(() => {
+    if (isRead) return 100;
+    if (syncedPct !== null) return Math.min(100, Math.max(0, Math.round(syncedPct)));
+    return Math.min(100, Math.max(0, Math.round(progress || 0)));
+  });
+
   $effect(() => {
     const _id = book.id;
     void _id;
     editing = false;
     coverVer = 0;
+    syncedPct = null;
+    syncedDevice = '';
     convertFrom = book.formats?.[0]?.format.toLowerCase() ?? '';
     convertTo = convertFrom === 'epub' ? 'kepub' : 'epub';
     void refreshBookLibraries();
+    void refreshBookSyncProgress(book);
   });
 
   // Similar books loader (tags ranked by overlap, supplemented by author/series)
@@ -745,6 +786,26 @@
               {/if}
             </div>
 
+            <!-- Reading Progress Bar -->
+            {#if displayProgress > 0}
+              <div class="rounded-xl border sr-border bg-[var(--sr-surface-alt)]/55 px-3 py-2 space-y-1.5">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-medium sr-muted truncate">
+                    {isRead ? tr('Finished') : tr('Reading progress')}{#if syncedDevice} · <span class="font-normal">{syncedDevice}</span>{/if}
+                  </span>
+                  <span class="font-semibold shrink-0 {isRead ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}">
+                    {displayProgress}%
+                  </span>
+                </div>
+                <div class="h-1.5 rounded-full bg-[#e5dccd] dark:bg-[#312b24] overflow-hidden">
+                  <div
+                    class="h-full rounded-full transition-all duration-300 {isRead ? 'bg-emerald-500' : 'bg-amber-500'}"
+                    style="width: {displayProgress}%"
+                  ></div>
+                </div>
+              </div>
+            {/if}
+
             <!-- Primary Read & Download Row -->
             {#if book.formats.length > 0 && (canView || canDownload)}
               <div class="flex flex-wrap items-center gap-2">
@@ -760,7 +821,7 @@
                       class="{idx === 0 ? 'sr-accent-btn' : 'sr-btn-secondary'} inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl"
                     >
                       <Icons name="book" class="w-3.5 h-3.5" />
-                      <span>{tr('Read Book')} ({f.format})</span>
+                      <span>{displayProgress > 0 && !isRead && idx === 0 ? tr('Resume') : tr('Read Book')} ({f.format})</span>
                     </button>
                   {/if}
                   {#if canDownload}

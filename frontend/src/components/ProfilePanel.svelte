@@ -6,6 +6,7 @@
   import Icons from './Icons.svelte';
   import LanguagePicker from './LanguagePicker.svelte';
   import KosyncProfileSection from './KosyncProfileSection.svelte';
+  import StatsView from './StatsView.svelte';
 
   type Tab = 'account' | 'security' | 'library' | 'kosync' | 'devices' | 'reading';
   type ThemeMode = 'light' | 'dark' | 'system';
@@ -24,6 +25,7 @@
     einkMode,
     defaultPerPage,
     perPageOverride,
+    initialTab = 'account',
     onBack,
     onUserUpdated,
     onThemeModeChange,
@@ -50,6 +52,7 @@
     einkMode: boolean;
     defaultPerPage: number;
     perPageOverride: number | null;
+    initialTab?: Tab;
     onBack: () => void;
     onUserUpdated: (updated: User) => Promise<void> | void;
     onThemeModeChange: (mode: ThemeMode) => void;
@@ -65,6 +68,9 @@
   } = $props();
 
   let tab = $state<Tab>('account');
+  $effect(() => {
+    if (initialTab) tab = initialTab;
+  });
   let saving = $state(false);
   let form = $state({
     email: '',
@@ -84,10 +90,12 @@
   const canPasswd = $derived(hasRole(user, ROLE.PASSWD) || hasRole(user, ROLE.ADMIN));
   const myShelves = $derived(shelves.filter((s) => s.user_id === user.id));
   const pendingReviewCount = $derived(libraryOffers + childUploadsPending);
-  const opdsUrl = $derived(typeof window !== 'undefined' ? `${window.location.origin}/opds` : '/opds');
-  const koboFullUrl = $derived(
-    koboInfo && typeof window !== 'undefined' ? `${window.location.origin}${koboInfo.api_endpoint}` : ''
+  const publicBaseUrl = $derived(
+    (info?.public_url || '').trim().replace(/\/+$/, '') ||
+      (typeof window !== 'undefined' ? window.location.origin : '')
   );
+  const opdsUrl = $derived(publicBaseUrl ? `${publicBaseUrl}/opds` : '/opds');
+  const koboFullUrl = $derived(koboInfo && publicBaseUrl ? `${publicBaseUrl}${koboInfo.api_endpoint}` : '');
 
   const roleLabels = $derived.by(() => {
     const items = [
@@ -140,7 +148,7 @@
   ]);
 
   const allNavItems = $derived(navGroups.flatMap((g) => g.items));
-  const activeNavLabel = $derived(allNavItems.find((i) => i.id === tab)?.label || 'Account & Preferences');
+  const activeNavLabel = $derived(tr(allNavItems.find((i) => i.id === tab)?.label || 'Account & Preferences'));
 
   function syncFormFromUser() {
     form = {
@@ -545,7 +553,7 @@
               onclick={onToggleOwnPrivate}
               class="px-4 py-2 text-xs font-semibold rounded-xl shrink-0 {ownLibPrivate ? 'sr-chip-active' : 'sr-btn-secondary'}"
             >
-              {ownLibPrivate ? '🔒 Private' : tr('Visible')}
+              {ownLibPrivate ? `🔒 ${tr('Private')}` : tr('Visible')}
             </button>
           </div>
         {/if}
@@ -553,13 +561,13 @@
         {#if pendingReviewCount > 0}
           <div class="sr-card p-5 flex flex-wrap items-center justify-between gap-3 border-amber-400/60">
             <div>
-              <h2 class="font-editorial font-bold text-base">Pending Reviews ({pendingReviewCount})</h2>
+              <h2 class="font-editorial font-bold text-base">{tr('Pending Reviews')} ({pendingReviewCount})</h2>
               <p class="text-xs sr-muted mt-0.5">
-                {#if libraryOffers > 0}{libraryOffers} book offer(s){/if}{#if libraryOffers > 0 && childUploadsPending > 0} · {/if}{#if childUploadsPending > 0}{childUploadsPending} child upload(s) awaiting approval{/if}
+                {#if libraryOffers > 0}{libraryOffers} {tr('book offer(s)')}{/if}{#if libraryOffers > 0 && childUploadsPending > 0} · {/if}{#if childUploadsPending > 0}{childUploadsPending} {tr('child upload(s) awaiting approval')}{/if}
               </p>
             </div>
             <button type="button" onclick={onOpenReview} class="sr-accent-btn px-4 py-2 text-xs font-semibold rounded-xl">
-              Review Now →
+              {tr('Review Now')} →
             </button>
           </div>
         {/if}
@@ -686,39 +694,13 @@
           </button>
         </div>
 
-        <div class="sr-card p-5 space-y-3">
-          <h2 class="font-editorial font-bold text-lg">{tr('Quick Shortcuts')}</h2>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button type="button" onclick={() => onGoSection('about')} class="sr-action-tile p-3.5 flex items-center justify-between text-left">
-              <div>
-                <div class="text-sm font-semibold">{tr('Reading Stats & Yearly Goal')}</div>
-                <div class="text-xs sr-muted">{tr('Heatmap, metadata health, reading progress.')}</div>
-              </div>
-              <span class="sr-muted text-sm">→</span>
-            </button>
-            <button type="button" onclick={() => onGoSection('unread')} class="sr-action-tile p-3.5 flex items-center justify-between text-left">
-              <div>
-                <div class="text-sm font-semibold">{tr('Unread Books')}</div>
-                <div class="text-xs sr-muted">{tr('Pick your next book to read.')}</div>
-              </div>
-              <span class="sr-muted text-sm">→</span>
-            </button>
-            <button type="button" onclick={() => onGoSection('downloads')} class="sr-action-tile p-3.5 flex items-center justify-between text-left">
-              <div>
-                <div class="text-sm font-semibold">{tr('Downloaded Books')}</div>
-                <div class="text-xs sr-muted">{tr('Recently downloaded titles.')}</div>
-              </div>
-              <span class="sr-muted text-sm">→</span>
-            </button>
-            <button type="button" onclick={() => onGoSection('books')} class="sr-action-tile p-3.5 flex items-center justify-between text-left">
-              <div>
-                <div class="text-sm font-semibold">{tr('All Books')}</div>
-                <div class="text-xs sr-muted">{tr('Return to the full library catalog.')}</div>
-              </div>
-              <span class="sr-muted text-sm">→</span>
-            </button>
-          </div>
-        </div>
+        <StatsView
+          personalOnly={true}
+          onQuickFilter={() => onGoSection('books')}
+          onOpenFacet={() => onGoSection('books')}
+          {onOpenBook}
+          {notify}
+        />
       {/if}
     </div>
   </div>

@@ -196,6 +196,23 @@ export const api = {
       '/api/v1/kosync/send-to-device',
       { method: 'POST' }
     ),
+  kosyncLinkDocument: (document: string, book_id: number, format?: string) =>
+    req<{ ok: boolean; document: string; book_id: number; title: string; format: string }>(
+      '/api/v1/kosync/link',
+      { method: 'POST', body: JSON.stringify({ document, book_id, format }) }
+    ),
+  kosyncUnlinkDocument: (document: string) =>
+    req<{ ok: boolean }>(`/api/v1/kosync/link/${encodeURIComponent(document)}`, {
+      method: 'DELETE',
+    }),
+  kosyncDeleteProgress: (document: string) =>
+    req<{ ok: boolean }>(`/api/v1/kosync/progress/${encodeURIComponent(document)}`, {
+      method: 'DELETE',
+    }),
+  kosyncClearUnlinkedProgress: () =>
+    req<{ ok: boolean; deleted: number }>('/api/v1/kosync/progress/unlinked', {
+      method: 'DELETE',
+    }),
   i18n: (locale: string) => req<Record<string, string>>(`/api/v1/i18n/${encodeURIComponent(locale)}`),
   adminDomains: () =>
     req<{
@@ -541,6 +558,7 @@ export const api = {
   adminLibraries: () =>
     req<{
       personal_enabled: boolean;
+      default_view: 'own' | 'all';
       shared: { id: number; name: string; icon: string; count: number }[];
       people: {
         id: number;
@@ -555,10 +573,10 @@ export const api = {
         approvers: number[];
       }[];
     }>('/api/v1/admin/libraries'),
-  adminSaveLibrarySettings: (personal_enabled: boolean) =>
-    req<{ ok: boolean; personal_enabled: boolean }>('/api/v1/admin/libraries/settings', {
+  adminSaveLibrarySettings: (payload: { personal_enabled?: boolean; default_view?: 'own' | 'all' }) =>
+    req<{ ok: boolean; personal_enabled: boolean; default_view: 'own' | 'all' }>('/api/v1/admin/libraries/settings', {
       method: 'PUT',
-      body: JSON.stringify({ personal_enabled }),
+      body: JSON.stringify(payload),
     }),
   adminCreateLibrary: (name: string, icon: string) =>
     req<{ ok: boolean; library: { id: number; name: string; icon: string } }>('/api/v1/admin/libraries', {

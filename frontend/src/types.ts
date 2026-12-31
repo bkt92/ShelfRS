@@ -120,6 +120,7 @@ export interface OidcConfig {
 
 export interface AppInfo {
   title: string;
+  public_url?: string;
   version: string;
   theme: number;
   books_per_page: number;
@@ -155,6 +156,7 @@ export interface BootstrapData {
   libraries?: LibraryInfo[];
   library_targets?: LibraryInfo[];
   default_library?: number | null;
+  default_library_view?: 'own' | 'all';
   library_offers?: number;
   child_uploads_pending?: number;
   uploads_checked?: boolean;
@@ -208,6 +210,7 @@ export interface SafeConfig {
   config_keyfile: string;
   config_trustedhosts: string;
   config_calibre_web_title: string;
+  public_url: string;
   config_books_per_page: number;
   config_random_books: number;
   config_authors_max: number;

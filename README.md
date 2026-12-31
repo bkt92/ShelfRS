@@ -3,7 +3,7 @@
 **Enhanced Ebook Management With Calibre Database in Rust**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-9a3412.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.6.28-b45309.svg)](https://github.com/bkt92/ShelfRS/releases)
+[![Version](https://img.shields.io/badge/version-1.0.0-b45309.svg)](https://github.com/bkt92/ShelfRS/releases)
 [![GitHub Pages](https://img.shields.io/badge/docs-GitHub%20Pages-7c2d12.svg)](https://bkt92.github.io/ShelfRS/)
 [![Built with Rust & Svelte 5](https://img.shields.io/badge/stack-Rust%20%2B%20Svelte%205-2c261f.svg)](#architecture)
 
@@ -84,12 +84,12 @@ ShelfRS/
 
 ### Option 1: Prebuilt Release Binary (Recommended)
 
-Download the latest archive from **[GitHub Releases](https://github.com/bkt92/ShelfRS/releases)** (for example `shelfrs-v0.6.28-x86_64-unknown-linux-gnu.tar.gz`):
+Download the latest archive from **[GitHub Releases](https://github.com/bkt92/ShelfRS/releases)** (for example `shelfrs-v1.0.0-x86_64-unknown-linux-gnu.tar.gz`):
 
 ```bash
 # 1. Extract release archive
 mkdir -p /opt/shelfrs && cd /opt/shelfrs
-tar -xzf shelfrs-v0.6.28-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf shelfrs-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
 chmod +x shelfrs metadata_plugins/*/plugin
 
 # 2. Run ShelfRS pointing at your Calibre library folder

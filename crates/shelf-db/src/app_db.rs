@@ -2003,21 +2003,25 @@ impl AppDb {
     /// Authorize a KOSync request against either the legacy account password (`kosync_user`)
     /// or any active per-device sync password (`kosync_device_password`).
     pub fn kosync_authorize_key(&self, username: &str, auth_key: &str, device: Option<&str>) -> bool {
-        if let Ok(Some(stored)) = self.kosync_get_auth_key(username) {
-            if constant_time_eq(stored.as_bytes(), auth_key.as_bytes()) {
+        let auth_key_norm = auth_key.trim().to_ascii_lowercase();
+        let user_trim = username.trim();
+        if let Ok(Some(stored)) = self.kosync_get_auth_key(user_trim) {
+            let stored_norm = stored.trim().to_ascii_lowercase();
+            if constant_time_eq(stored_norm.as_bytes(), auth_key_norm.as_bytes()) {
                 return true;
             }
         }
         let Ok(rows) = self.conn.query_rows(
-            "SELECT id, auth_key FROM kosync_device_password WHERE username = ?",
-            &[SqlValue::Text(username.to_string())],
+            "SELECT id, auth_key FROM kosync_device_password WHERE username = ? COLLATE NOCASE",
+            &[SqlValue::Text(user_trim.to_string())],
         ) else {
             return false;
         };
         for r in rows {
             let id = r[0].as_i64().unwrap_or(0);
             let stored = r[1].as_string().unwrap_or_default();
-            if constant_time_eq(stored.as_bytes(), auth_key.as_bytes()) {
+            let stored_norm = stored.trim().to_ascii_lowercase();
+            if constant_time_eq(stored_norm.as_bytes(), auth_key_norm.as_bytes()) {
                 let ts = Utc::now().timestamp();
                 let dev = device.unwrap_or("").trim().to_string();
                 if dev.is_empty() {
@@ -2180,6 +2184,71 @@ impl AppDb {
             .and_then(|r| r[0].as_i64())
     }
 
+    pub fn kosync_unlink_document(&self, document: &str) -> CwResult<bool> {
+        let changed = self.conn.execute(
+            "DELETE FROM kosync_document_link WHERE document = ?",
+            &[SqlValue::Text(document.to_string())],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn kosync_delete_progress(&self, username: &str, document: &str) -> CwResult<bool> {
+        self.ensure_kosync_tables()?;
+        let changed = self.conn.execute(
+            "DELETE FROM kosync_progress WHERE username = ? AND document = ?",
+            &[
+                SqlValue::Text(username.to_string()),
+                SqlValue::Text(document.to_string()),
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn kosync_delete_unlinked_progress(&self, username: &str) -> CwResult<usize> {
+        self.ensure_kosync_tables()?;
+        let changed = self.conn.execute(
+            "DELETE FROM kosync_progress \
+             WHERE username = ? \
+               AND document NOT IN (SELECT document FROM kosync_document_link)",
+            &[SqlValue::Text(username.to_string())],
+        )?;
+        Ok(changed.max(0) as usize)
+    }
+
+    pub fn kosync_latest_progress_for_book(
+        &self,
+        username: &str,
+        book_id: i64,
+        primary_doc: Option<&str>,
+    ) -> Option<(String, f64, String, Option<String>, i64)> {
+        self.ensure_kosync_tables().ok()?;
+        let mut docs: Vec<String> = self
+            .conn
+            .query_rows(
+                "SELECT document FROM kosync_document_link WHERE book_id = ?",
+                &[SqlValue::Integer(book_id)],
+            )
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|r| r[0].as_string())
+            .collect();
+        if let Some(p) = primary_doc {
+            if !docs.iter().any(|d| d == p) {
+                docs.push(p.to_string());
+            }
+        }
+        let mut best: Option<(String, f64, String, Option<String>, i64)> = None;
+        for doc in docs {
+            if let Ok(Some(row)) = self.kosync_get_progress(username, &doc) {
+                match best {
+                    Some((_, _, _, _, old_ts)) if old_ts >= row.4 => {}
+                    _ => best = Some(row),
+                }
+            }
+        }
+        best
+    }
+
     pub fn kosync_documents_map(&self) -> std::collections::HashMap<String, i64> {
         self.conn
             .query_rows("SELECT document, book_id FROM kosync_document_link", &[])
@@ -2301,9 +2370,6 @@ impl AppDb {
         let rows = self.kosync_list_progress(username).unwrap_or_default();
         let mut map: HashMap<String, (String, Option<String>, i64, HashSet<String>)> = HashMap::new();
         for (doc, _prog, _pct, device, device_id, ts) in rows {
-            if device_id.as_deref() == Some("shelf-web") {
-                continue;
-            }
             let key = device_id.clone().unwrap_or_else(|| device.clone());
             let entry = map
                 .entry(key)
@@ -2317,9 +2383,11 @@ impl AppDb {
         let mut list: Vec<_> = map
             .into_values()
             .map(|(device, device_id, last_sync, docs)| {
+                let is_web = device_id.as_deref() == Some("shelf-web");
                 serde_json::json!({
                     "device": device,
                     "device_id": device_id,
+                    "is_web": is_web,
                     "last_sync": last_sync,
                     "books": docs.len(),
                 })
@@ -2377,6 +2445,23 @@ impl AppDb {
         };
         self.set_extra_setting("default_convert_engine", norm)?;
         Ok(norm.to_string())
+    }
+
+    /// Optional public base URL (e.g. `https://books.example.com`) used when
+    /// generating external links for OPDS, Kobo, KOReader/Readest, and OAuth callbacks.
+    pub fn public_url(&self) -> String {
+        let raw = self
+            .get_extra_setting("public_url")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        normalize_public_url(&raw).unwrap_or_default()
+    }
+
+    pub fn set_public_url(&self, url: &str) -> CwResult<String> {
+        let norm = normalize_public_url(url)?;
+        self.set_extra_setting("public_url", &norm)?;
+        Ok(norm)
     }
 
     pub fn list_annotations(
@@ -3216,6 +3301,34 @@ fn row_to_user(r: Vec<SqlValue>) -> User {
     }
 }
 
+fn normalize_public_url(raw: &str) -> CwResult<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    if trimmed.chars().any(|c| c.is_whitespace()) {
+        return Err(CwError::Validation(
+            "Public URL must not contain whitespace".into(),
+        ));
+    }
+    let (scheme, rest) = if trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("https://") {
+        ("https://", &trimmed[8..])
+    } else if trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("http://") {
+        ("http://", &trimmed[7..])
+    } else {
+        return Err(CwError::Validation(
+            "Public URL must start with http:// or https://".into(),
+        ));
+    };
+    let host = rest.split('/').next().unwrap_or("").trim();
+    if host.is_empty() {
+        return Err(CwError::Validation(
+            "Public URL must include a valid hostname".into(),
+        ));
+    }
+    Ok(format!("{scheme}{rest}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3414,6 +3527,8 @@ mod tests {
             .unwrap();
         assert!(db.kosync_has_any_auth(admin.id, &admin.name));
         assert!(db.kosync_authorize_key(&admin.name, "devkey1", Some("Kobo")));
+        assert!(db.kosync_authorize_key(&admin.name, "DEVKEY1", Some("Kobo")));
+        assert!(db.kosync_authorize_key("Admin", "devkey1", Some("Kobo")));
         assert!(!db.kosync_authorize_key(&admin.name, "wrong", Some("Kobo")));
 
         assert!(db.kosync_rename_device_password(admin.id, dev_id, "Boox Poke 5").unwrap());
@@ -3425,9 +3540,26 @@ mod tests {
         // Document link + progress map
         db.kosync_link_document("abc123md5", 42, "epub");
         assert_eq!(db.kosync_find_book_by_document("abc123md5"), Some(42));
+        db.kosync_link_document("readest_alt_hash", 42, "epub");
+        assert!(db.kosync_unlink_document("readest_alt_hash").unwrap());
+        assert_eq!(db.kosync_find_book_by_document("readest_alt_hash"), None);
         let _ = db
             .kosync_put_progress_unchecked(&admin.name, "abc123md5", "/c/1", 0.57, "Kobo", Some("kobo-1"))
             .unwrap();
+        let latest = db.kosync_latest_progress_for_book(&admin.name, 42, Some("other_hash")).unwrap();
+        assert!((latest.1 - 0.57).abs() < 0.001);
+
+        // Delete single unlinked progress & bulk clear unlinked (keeps linked abc123md5)
+        let _ = db
+            .kosync_put_progress_unchecked(&admin.name, "orphan_1", "/c/1", 0.1, "Readest", None)
+            .unwrap();
+        let _ = db
+            .kosync_put_progress_unchecked(&admin.name, "orphan_2", "/c/2", 0.2, "Readest", None)
+            .unwrap();
+        assert!(db.kosync_delete_progress(&admin.name, "orphan_1").unwrap());
+        assert_eq!(db.kosync_delete_unlinked_progress(&admin.name).unwrap(), 1);
+        assert!(db.kosync_get_progress(&admin.name, "abc123md5").unwrap().is_some());
+        assert!(db.kosync_get_progress(&admin.name, "orphan_2").unwrap().is_none());
         let prog = db.reading_progress_for_books(admin.id, &admin.name, &[42, 99]);
         assert_eq!(prog.get(&42).copied(), Some(57.0));
         assert!(prog.get(&99).is_none());
@@ -3476,5 +3608,26 @@ mod tests {
         assert_eq!(cnt2, 1);
         db.fts_clear().unwrap();
         let _ = std::fs::remove_file(db.fts_index_path());
+    }
+
+    #[test]
+    fn test_public_url_setting_validation() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = AppDb::open(tmp.path()).unwrap();
+
+        assert_eq!(db.public_url(), "");
+        assert_eq!(
+            db.set_public_url("  HTTPS://Books.Example.com/// ").unwrap(),
+            "https://Books.Example.com"
+        );
+        assert_eq!(db.public_url(), "https://Books.Example.com");
+        assert_eq!(
+            db.set_public_url("http://192.168.1.10:8083/").unwrap(),
+            "http://192.168.1.10:8083"
+        );
+        assert_eq!(db.set_public_url("   ").unwrap(), "");
+        assert!(db.set_public_url("books.example.com").is_err());
+        assert!(db.set_public_url("https://").is_err());
+        assert!(db.set_public_url("https://bad host.local").is_err());
     }
 }

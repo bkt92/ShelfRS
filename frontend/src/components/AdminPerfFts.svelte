@@ -206,7 +206,7 @@
         <div class="flex gap-2">
           <input
             bind:value={testQ}
-            placeholder="Test search phrase inside books…"
+            placeholder={tr('Test search phrase inside books…')}
             class="flex-1 max-w-sm px-3 py-1.5 text-xs rounded-xl border border-[var(--sr-border-strong)] bg-transparent focus:outline-none focus:border-[var(--sr-accent)]"
             onkeydown={(e) => { if (e.key === 'Enter') runTest(); }}
           />
@@ -222,7 +222,7 @@
                 <div class="text-stone-600 dark:text-stone-300 leading-relaxed fts-snippet">{@html hit.snippet}</div>
               </div>
             {:else}
-              <div class="p-3 sr-muted">No matches inside indexed books.</div>
+              <div class="p-3 sr-muted">{tr('No matches inside indexed books.')}</div>
             {/each}
           </div>
         {/if}

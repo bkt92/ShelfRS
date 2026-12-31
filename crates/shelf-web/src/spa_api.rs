@@ -112,6 +112,7 @@ struct SafeConfigView {
     config_keyfile: String,
     config_trustedhosts: String,
     config_calibre_web_title: String,
+    public_url: String,
     config_books_per_page: i64,
     config_random_books: i64,
     config_authors_max: i64,
@@ -189,6 +190,7 @@ impl From<&AppConfig> for SafeConfigView {
             config_keyfile: c.config_keyfile.clone().unwrap_or_default(),
             config_trustedhosts: c.config_trustedhosts.clone(),
             config_calibre_web_title: c.config_calibre_web_title.clone(),
+            public_url: String::new(),
             config_books_per_page: c.config_books_per_page,
             config_random_books: c.config_random_books,
             config_authors_max: c.config_authors_max,
@@ -287,9 +289,13 @@ async fn bootstrap(
         .map(|u| state.app_db.library_targets_for_user(u))
         .unwrap_or_default();
     let personal_libraries_enabled = state.app_db.libraries_personal_enabled();
+    let default_library_view = state.app_db.libraries_default_view();
     let default_library = user
         .as_ref()
-        .filter(|u| !u.is_anonymous() && (personal_libraries_enabled || u.is_child()))
+        .filter(|u| {
+            !u.is_anonymous()
+                && (u.is_child() || (personal_libraries_enabled && default_library_view == "own"))
+        })
         .and_then(|u| state.app_db.own_library(u.id).ok().flatten())
         .filter(|l| libraries.iter().any(|c| c.id == l.id))
         .map(|l| l.id);
@@ -320,6 +326,7 @@ async fn bootstrap(
     Json(serde_json::json!({
         "info": {
             "title": display_title,
+            "public_url": state.app_db.public_url(),
             "version": constants::STABLE_VERSION,
             "theme": cfg.config_theme,
             "books_per_page": cfg.config_books_per_page,
@@ -347,6 +354,7 @@ async fn bootstrap(
         "libraries": libraries,
         "library_targets": library_targets,
         "default_library": default_library,
+        "default_library_view": default_library_view,
         "library_offers": library_offers,
         "child_uploads_pending": child_uploads_pending,
         "uploads_checked": uploads_checked,
@@ -1187,6 +1195,7 @@ async fn admin_overview(
     sys.refresh_memory();
     let mem_mb = sys.used_memory() / (1024 * 1024);
     let mut cfg_view = SafeConfigView::from(&cfg);
+    cfg_view.public_url = state.app_db.public_url();
     cfg_view.default_convert_engine = state.app_db.default_convert_engine();
     cfg_view.kosync_enabled = state.app_db.kosync_enabled();
     Json(serde_json::json!({
@@ -1212,6 +1221,7 @@ async fn admin_get_config(
     }
     let cfg = state.config.read().clone();
     let mut cfg_view = SafeConfigView::from(&cfg);
+    cfg_view.public_url = state.app_db.public_url();
     cfg_view.default_convert_engine = state.app_db.default_convert_engine();
     cfg_view.kosync_enabled = state.app_db.kosync_enabled();
     Json(cfg_view).into_response()
@@ -1305,6 +1315,11 @@ async fn admin_save_config(
     if let Some(v) = bool_f("schedule_generate_book_covers") { cfg.schedule_generate_book_covers = v; }
     if let Some(v) = bool_f("schedule_generate_series_covers") { cfg.schedule_generate_series_covers = v; }
 
+    if let Some(pu) = str_f("public_url") {
+        if let Err(e) = state.app_db.set_public_url(&pu) {
+            return json_error(StatusCode::BAD_REQUEST, e.to_string());
+        }
+    }
     if let Err(e) = state.app_db.save_config(&cfg) {
         return json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }
@@ -1315,6 +1330,7 @@ async fn admin_save_config(
         let _ = state.app_db.set_kosync_enabled(ko);
     }
     let mut view = SafeConfigView::from(&cfg);
+    view.public_url = state.app_db.public_url();
     view.default_convert_engine = state.app_db.default_convert_engine();
     view.kosync_enabled = state.app_db.kosync_enabled();
     *state.config.write() = cfg;
@@ -1949,7 +1965,7 @@ async fn apply_book_cover_url(
             "GET",
             &host,
             &path_part,
-            &[("User-Agent", "Calibre-Web-RS/0.6.28")],
+            &[("User-Agent", "Calibre-Web-RS/1.0.0")],
             None,
         )
     })
@@ -2953,23 +2969,18 @@ fn gmail_oauth_states() -> &'static std::sync::Mutex<std::collections::HashMap<S
     STATES.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
-fn derive_gmail_redirect_uri(headers: &HeaderMap) -> String {
+fn derive_gmail_redirect_uri(state: &AppState, headers: &HeaderMap) -> String {
+    let configured = state.app_db.public_url();
+    if !configured.is_empty() {
+        return format!("{configured}/api/v1/admin/mail/gmail/callback");
+    }
     if let Some(origin) = headers.get(axum::http::header::ORIGIN).and_then(|v| v.to_str().ok()) {
         let trimmed = origin.trim_end_matches('/');
         if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
             return format!("{trimmed}/api/v1/admin/mail/gmail/callback");
         }
     }
-    let proto = headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').next().unwrap_or("http").trim())
-        .unwrap_or("http");
-    let host = headers
-        .get(axum::http::header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("127.0.0.1:8083");
-    format!("{proto}://{host}/api/v1/admin/mail/gmail/callback")
+    format!("{}/api/v1/admin/mail/gmail/callback", state.effective_base_url(headers))
 }
 
 #[derive(Deserialize)]
@@ -3098,7 +3109,7 @@ async fn admin_gmail_auth_url(
     let _ = state.app_db.save_config(&cfg);
     *state.config.write() = cfg;
 
-    let redirect_uri = derive_gmail_redirect_uri(&headers);
+    let redirect_uri = derive_gmail_redirect_uri(&state, &headers);
     let mut raw = [0u8; 16];
     rand::RngCore::fill_bytes(&mut rand::rng(), &mut raw);
     let oauth_state = hex::encode(raw);
@@ -3275,14 +3286,14 @@ async fn save_book_bookmark(
     Json(serde_json::json!({ "ok": true })).into_response()
 }
 
-/// Compute KOReader's exact `partialMD5` document hash (1024-byte samples at 1024 * 4^i for i=-1..10).
-fn koreader_partial_md5(path: &Path) -> Option<String> {
+/// Compute partial MD5 with configurable first offset (`256` for KOReader LuaJIT, `0` for Readest).
+fn partial_md5_with_start(path: &Path, first_offset: u64) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};
     let mut file = std::fs::File::open(path).ok()?;
     let mut samples = Vec::with_capacity(12 * 1024);
     let mut buf = [0u8; 1024];
     for i in -1i32..=10 {
-        let offset = if i < 0 { 256u64 } else { 1024u64 << (2 * i as u32) };
+        let offset = if i < 0 { first_offset } else { 1024u64 << (2 * i as u32) };
         if file.seek(SeekFrom::Start(offset)).is_err() {
             break;
         }
@@ -3298,10 +3309,36 @@ fn koreader_partial_md5(path: &Path) -> Option<String> {
     Some(shelf_services::md5_hex(&samples))
 }
 
-fn book_partial_md5(state: &AppState, book_id: i64, format: &str) -> Option<String> {
-    let db = state.current_calibre_db()?;
-    let (path, _) = db.resolve_book_file(book_id, format).ok().flatten()?;
-    koreader_partial_md5(&path)
+/// Compute KOReader's exact `partialMD5` document hash (1024-byte samples at 256, 1024 * 4^i for i=0..10).
+fn koreader_partial_md5(path: &Path) -> Option<String> {
+    partial_md5_with_start(path, 256)
+}
+
+/// Compute Readest's `partialMD5` variant (first sample starts at offset 0 instead of 256).
+fn readest_partial_md5(path: &Path) -> Option<String> {
+    partial_md5_with_start(path, 0)
+}
+
+/// Compute and auto-link both KOReader (`offset 256`) and Readest (`offset 0`) partial MD5 hashes.
+fn book_sync_hashes_and_link(state: &AppState, book_id: i64, format: &str) -> Vec<String> {
+    let Some(db) = state.current_calibre_db() else {
+        return Vec::new();
+    };
+    let Ok(Some((path, _))) = db.resolve_book_file(book_id, format) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    if let Some(ko) = koreader_partial_md5(&path) {
+        state.app_db.kosync_link_document(&ko, book_id, format);
+        out.push(ko);
+    }
+    if let Some(rd) = readest_partial_md5(&path) {
+        state.app_db.kosync_link_document(&rd, book_id, format);
+        if !out.contains(&rd) {
+            out.push(rd);
+        }
+    }
+    out
 }
 
 async fn get_sync_progress(
@@ -3330,30 +3367,23 @@ async fn get_sync_progress(
         .ok()
         .flatten()
         .unwrap_or_default();
-    let partial_md5 = book_partial_md5(&state, book_id, &fmt);
-    let kosync_enabled = state
-        .app_db
-        .kosync_get_auth_key(&user.name)
-        .ok()
-        .flatten()
-        .is_some();
+    let hashes = book_sync_hashes_and_link(&state, book_id, &fmt);
+    let partial_md5 = hashes.first().cloned();
+    let kosync_enabled = state.app_db.kosync_enabled()
+        && state.app_db.kosync_has_any_auth(user.id, &user.name);
     let kosync = if kosync_enabled {
-        partial_md5.as_deref().and_then(|doc| {
-            state
-                .app_db
-                .kosync_get_progress(&user.name, doc)
-                .ok()
-                .flatten()
-                .map(|(progress, percentage, device, device_id, timestamp)| {
-                    serde_json::json!({
-                        "progress": progress,
-                        "percentage": percentage,
-                        "device": device,
-                        "device_id": device_id,
-                        "timestamp": timestamp,
-                    })
+        state
+            .app_db
+            .kosync_latest_progress_for_book(&user.name, book_id, partial_md5.as_deref())
+            .map(|(progress, percentage, device, device_id, timestamp)| {
+                serde_json::json!({
+                    "progress": progress,
+                    "percentage": percentage,
+                    "device": device,
+                    "device_id": device_id,
+                    "timestamp": timestamp,
                 })
-        })
+            })
     } else {
         None
     };
@@ -3402,14 +3432,14 @@ async fn save_sync_progress(
     let mut synced_kosync = false;
     let pct = body.percentage.clamp(0.0, 1.0);
     state.app_db.set_book_read_progress_status(user.id, book_id, pct);
-    if let Some(doc_md5) = book_partial_md5(&state, book_id, &fmt) {
-        state.app_db.kosync_link_document(&doc_md5, book_id, &fmt);
+    let hashes = book_sync_hashes_and_link(&state, book_id, &fmt);
+    if let Some(doc_md5) = hashes.first() {
         if state.app_db.kosync_enabled() && state.app_db.kosync_has_any_auth(user.id, &user.name) {
             if state
                 .app_db
                 .kosync_put_progress_unchecked(
                     &user.name,
-                    &doc_md5,
+                    doc_md5,
                     &body.bookmark,
                     pct,
                     "ShelfRS",
@@ -4039,6 +4069,7 @@ async fn admin_list_libraries(
 
     Json(serde_json::json!({
         "personal_enabled": state.app_db.libraries_personal_enabled(),
+        "default_view": state.app_db.libraries_default_view(),
         "shared": shared,
         "people": people,
     }))
@@ -4047,7 +4078,10 @@ async fn admin_list_libraries(
 
 #[derive(Deserialize)]
 struct LibSettingsBody {
-    personal_enabled: bool,
+    #[serde(default)]
+    personal_enabled: Option<bool>,
+    #[serde(default)]
+    default_view: Option<String>,
 }
 
 async fn admin_save_library_settings(
@@ -4059,11 +4093,23 @@ async fn admin_save_library_settings(
     if let Err(r) = require_admin(&state, &headers, ci) {
         return r;
     }
-    let max_id = state.current_calibre_db().map(|db| db.highest_book_id()).unwrap_or(0);
-    match state.app_db.set_libraries_personal_enabled(body.personal_enabled, max_id) {
-        Ok(()) => Json(serde_json::json!({ "ok": true, "personal_enabled": body.personal_enabled })).into_response(),
-        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    if let Some(on) = body.personal_enabled {
+        let max_id = state.current_calibre_db().map(|db| db.highest_book_id()).unwrap_or(0);
+        if let Err(e) = state.app_db.set_libraries_personal_enabled(on, max_id) {
+            return json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+        }
     }
+    if let Some(ref view) = body.default_view {
+        if let Err(e) = state.app_db.set_libraries_default_view(view) {
+            return json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+        }
+    }
+    Json(serde_json::json!({
+        "ok": true,
+        "personal_enabled": state.app_db.libraries_personal_enabled(),
+        "default_view": state.app_db.libraries_default_view(),
+    }))
+    .into_response()
 }
 
 #[derive(Deserialize)]

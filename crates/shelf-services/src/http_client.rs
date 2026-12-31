@@ -133,7 +133,7 @@ pub fn request_url(
         let _ = tcp.set_write_timeout(Some(timeout.min(Duration::from_secs(10))));
 
         let mut req = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {host_for_header}\r\nUser-Agent: ShelfRS/0.6.28\r\nConnection: close\r\n"
+            "{method} {path} HTTP/1.1\r\nHost: {host_for_header}\r\nUser-Agent: ShelfRS/1.0.0\r\nConnection: close\r\n"
         );
         for (k, v) in extra_headers {
             if k.contains('\r') || k.contains('\n') || v.contains('\r') || v.contains('\n') {
@@ -236,7 +236,7 @@ pub fn https_get_url(
             .map_err(|e| CwError::Internal(format!("TLS handshake failed: {e}")))?;
 
         let mut req = format!(
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64) Calibre-Web-RS/0.6.28\r\nConnection: close\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64) Calibre-Web-RS/1.0.0\r\nConnection: close\r\n"
         );
         for (k, v) in extra_headers {
             if k.contains('\r') || k.contains('\n') || v.contains('\r') || v.contains('\n') {

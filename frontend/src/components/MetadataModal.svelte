@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '../api';
+  import { tr } from '../i18n.svelte';
   import type { Book } from '../types';
   import Icons from './Icons.svelte';
 

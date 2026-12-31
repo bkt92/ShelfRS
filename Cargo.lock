@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "shelf-auth"
-version = "0.6.28"
+version = "1.0.0"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -1998,7 +1998,7 @@ dependencies = [
 
 [[package]]
 name = "shelf-cli"
-version = "0.6.28"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "shelf-core"
-version = "0.6.28"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2034,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "shelf-db"
-version = "0.6.28"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "libloading",
@@ -2050,7 +2050,7 @@ dependencies = [
 
 [[package]]
 name = "shelf-media"
-version = "0.6.28"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "boko",
@@ -2068,7 +2068,7 @@ dependencies = [
 
 [[package]]
 name = "shelf-meta-plugins"
-version = "0.6.28"
+version = "1.0.0"
 dependencies = [
  "native-tls",
  "regex",
@@ -2079,7 +2079,7 @@ dependencies = [
 
 [[package]]
 name = "shelf-services"
-version = "0.6.28"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2097,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "shelf-web"
-version = "0.6.28"
+version = "1.0.0"
 dependencies = [
  "axum",
  "chrono",

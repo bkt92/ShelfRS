@@ -387,12 +387,12 @@
           class="sr-btn-secondary inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl shrink-0 disabled:opacity-50"
         >
           <Icons name="upload" class="w-4 h-4 sr-accent-text" />
-          <span>Choose font files…</span>
+          <span>{tr('Choose font files…')}</span>
         </button>
 
         <input
           bind:value={fontName}
-          placeholder="Family name (optional — auto-grouped from filenames)"
+          placeholder={tr('Family name (optional — auto-grouped from filenames)')}
           class="sr-input px-3 py-1.5 text-xs flex-1 min-w-52"
         />
 
@@ -429,7 +429,7 @@
           {/if}
         </div>
       {:else}
-        <div class="text-[11px] sr-muted">Drag &amp; drop one or more <code>.ttf</code>, <code>.otf</code>, <code>.woff</code>, <code>.woff2</code> files here.</div>
+        <div class="text-[11px] sr-muted">{tr('Drag & drop one or more')} <code>.ttf</code>, <code>.otf</code>, <code>.woff</code>, <code>.woff2</code> {tr('files here.')}</div>
       {/if}
 
       {#if fontProgress}
@@ -540,17 +540,17 @@
           class="sr-btn-secondary inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl shrink-0 disabled:opacity-50"
         >
           <Icons name="upload" class="w-4 h-4 sr-accent-text" />
-          <span>Choose image files…</span>
+          <span>{tr('Choose image files…')}</span>
         </button>
 
         {#if bgFiles.length <= 1}
           <input
             bind:value={bgName}
-            placeholder="Background name (optional)"
+            placeholder={tr('Background name (optional)')}
             class="sr-input px-3 py-1.5 text-xs flex-1 min-w-44"
           />
         {:else}
-          <span class="text-xs sr-muted">Names auto-detected from filenames</span>
+          <span class="text-xs sr-muted">{tr('Names auto-detected from filenames')}</span>
         {/if}
 
         <button
@@ -586,7 +586,7 @@
           {/if}
         </div>
       {:else}
-        <div class="text-[11px] sr-muted">Drag &amp; drop one or more <code>.png</code>, <code>.jpg</code>, <code>.webp</code> images here.</div>
+        <div class="text-[11px] sr-muted">{tr('Drag & drop one or more')} <code>.png</code>, <code>.jpg</code>, <code>.webp</code> {tr('images here.')}</div>
       {/if}
 
       {#if bgProgress}
@@ -658,17 +658,17 @@
           class="sr-btn-secondary inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl shrink-0 disabled:opacity-50"
         >
           <Icons name="upload" class="w-4 h-4 sr-accent-text" />
-          <span>Choose dictionary files…</span>
+          <span>{tr('Choose dictionary files…')}</span>
         </button>
 
         {#if dictFiles.length <= 1}
           <input
             bind:value={dictName}
-            placeholder="Dictionary name (auto-detected if blank)"
+            placeholder={tr('Dictionary name (auto-detected if blank)')}
             class="sr-input px-3 py-1.5 text-xs flex-1 min-w-52"
           />
         {:else}
-          <span class="text-xs sr-muted">Names auto-detected from each file</span>
+          <span class="text-xs sr-muted">{tr('Names auto-detected from each file')}</span>
         {/if}
 
         <button
@@ -704,7 +704,7 @@
           {/if}
         </div>
       {:else}
-        <div class="text-[11px] sr-muted">Drag &amp; drop one or more <code>.mdx</code>, <code>.bgl</code>, <code>.json</code> files here.</div>
+        <div class="text-[11px] sr-muted">{tr('Drag & drop one or more')} <code>.mdx</code>, <code>.bgl</code>, <code>.json</code> {tr('files here.')}</div>
       {/if}
 
       {#if dictProgress}
@@ -750,7 +750,7 @@
         <div class="flex gap-2">
           <input
             bind:value={testWord}
-            placeholder="Test lookup word…"
+            placeholder={tr('Test lookup word…')}
             class="sr-input px-3 py-1.5 text-xs flex-1 max-w-xs"
             onkeydown={(e) => { if (e.key === 'Enter') runTestLookup(); }}
           />

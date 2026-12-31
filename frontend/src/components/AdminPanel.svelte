@@ -93,10 +93,13 @@
 
   const autheliaSnippet = $derived.by(() => {
     const cid = oidcCfg?.client_id || 'shelfrs';
+    const base =
+      (cfg?.public_url || '').replace(/\/+$/, '') ||
+      (typeof window !== 'undefined' ? window.location.origin : 'https://books.example.com');
     const cb =
       oidcCfg?.redirect_uri_override ||
       oidcCfg?.callback_url ||
-      `${typeof window !== 'undefined' ? window.location.origin : 'https://books.example.com'}/auth/oidc/callback`;
+      `${base}/auth/oidc/callback`;
     const method = oidcCfg?.token_auth_method || 'client_secret_basic';
     return `- client_id: '${cid}'
   client_name: 'ShelfRS'
@@ -132,11 +135,13 @@
     }
   });
 
-  const gmailRedirectUri = $derived(
-    typeof window !== 'undefined'
+  const gmailRedirectUri = $derived.by(() => {
+    const pub = (cfg?.public_url || '').trim().replace(/\/+$/, '');
+    if (pub) return `${pub}/api/v1/admin/mail/gmail/callback`;
+    return typeof window !== 'undefined'
       ? `${window.location.origin}/api/v1/admin/mail/gmail/callback`
-      : '/api/v1/admin/mail/gmail/callback'
-  );
+      : '/api/v1/admin/mail/gmail/callback';
+  });
 
   let newUser = $state({
     name: '',
@@ -562,6 +567,9 @@
       cfg = { ...res.config };
       mailPassword = '';
       ldapPassword = '';
+      if (tab === 'server') {
+        oidcCfg = await api.adminGetOidc().catch(() => oidcCfg);
+      }
       if (applyLocaleToSelf && tab === 'ui' && res.config.config_default_locale) {
         await api.updateProfile({ locale: res.config.config_default_locale }).catch(() => {});
       }
@@ -929,12 +937,22 @@
           </div>
 
           <section class="space-y-3">
-            <h3 class="text-xs font-semibold uppercase tracking-wide sr-muted">Identity &amp; Network</h3>
+            <h3 class="text-xs font-semibold uppercase tracking-wide sr-muted">{tr('Identity & Network')}</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-              <label class="block"><span class="text-xs font-medium sr-muted">Library Title</span><input bind:value={cfg.config_calibre_web_title} class="mt-1 sr-input w-full px-3 py-2" /></label>
-              <label class="block"><span class="text-xs font-medium sr-muted">Trusted Hosts</span><input bind:value={cfg.config_trustedhosts} placeholder="Optional comma-separated hostnames" class="mt-1 sr-input w-full px-3 py-2" /></label>
-              <label class="block"><span class="text-xs font-medium sr-muted">Server Port</span><input type="number" bind:value={cfg.config_port} class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
-              <label class="block"><span class="text-xs font-medium sr-muted">External Port</span><input type="number" bind:value={cfg.config_external_port} class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
+              <label class="block"><span class="text-xs font-medium sr-muted">{tr('Library Title')}</span><input bind:value={cfg.config_calibre_web_title} class="mt-1 sr-input w-full px-3 py-2" /></label>
+              <label class="block"><span class="text-xs font-medium sr-muted">{tr('Trusted Hosts')}</span><input bind:value={cfg.config_trustedhosts} placeholder="Optional comma-separated hostnames" class="mt-1 sr-input w-full px-3 py-2" /></label>
+              <label class="block md:col-span-2">
+                <span class="text-xs font-medium sr-muted">{tr('Public URL')}</span>
+                <input
+                  type="url"
+                  bind:value={cfg.public_url}
+                  placeholder="https://books.example.com"
+                  class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs"
+                />
+                <span class="block text-[11px] sr-muted mt-1">{tr('Used for OPDS, Kobo Sync, KOReader/Readest Sync, and OAuth/Gmail callback URLs. Leave empty to auto-detect from request headers.')}</span>
+              </label>
+              <label class="block"><span class="text-xs font-medium sr-muted">{tr('Server Port')}</span><input type="number" bind:value={cfg.config_port} class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
+              <label class="block"><span class="text-xs font-medium sr-muted">{tr('External Port')}</span><input type="number" bind:value={cfg.config_external_port} class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
             </div>
             <label class="inline-flex items-center gap-2 text-sm cursor-pointer">
               <input type="checkbox" bind:checked={cfg.config_ratelimiter} class="sr-accent-check w-4 h-4 rounded" />
@@ -1171,7 +1189,7 @@
         <div class="sr-card p-5 space-y-5">
           <div>
             <h2 class="font-editorial font-bold text-lg">{tr('Email / Gmail')}</h2>
-            <p class="text-xs sr-muted mt-0.5">Send ebooks directly to Kindle or e-reader email addresses.</p>
+            <p class="text-xs sr-muted mt-0.5">{tr('Send ebooks directly to Kindle or e-reader email addresses.')}</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1180,50 +1198,50 @@
               onclick={() => { if (cfg) cfg.mail_server_type = 0; }}
               class="p-3.5 rounded-xl border text-left transition {cfg.mail_server_type === 0 ? 'sr-option-active' : 'sr-btn-secondary'}"
             >
-              <div class="font-semibold text-sm">SMTP Server</div>
-              <div class="text-xs sr-muted mt-0.5">Gmail App Password, Fastmail, Self-hosted SMTP…</div>
+              <div class="font-semibold text-sm">{tr('SMTP Server')}</div>
+              <div class="text-xs sr-muted mt-0.5">{tr('Gmail App Password, Fastmail, Self-hosted SMTP…')}</div>
             </button>
             <button
               type="button"
               onclick={() => { if (cfg) cfg.mail_server_type = 1; }}
               class="p-3.5 rounded-xl border text-left transition {cfg.mail_server_type === 1 ? 'sr-option-active' : 'sr-btn-secondary'}"
             >
-              <div class="font-semibold text-sm">Gmail API (OAuth2)</div>
-              <div class="text-xs sr-muted mt-0.5">Connect via Google Cloud OAuth credentials.</div>
+              <div class="font-semibold text-sm">{tr('Gmail API (OAuth2)')}</div>
+              <div class="text-xs sr-muted mt-0.5">{tr('Connect via Google Cloud OAuth credentials.')}</div>
             </button>
           </div>
 
           <label class="block text-sm">
-            <span class="text-xs font-medium sr-muted">From Address</span>
+            <span class="text-xs font-medium sr-muted">{tr('From Address')}</span>
             <input bind:value={cfg.mail_from} placeholder="you@gmail.com" class="mt-1 sr-input w-full px-3 py-2" />
           </label>
 
           {#if cfg.mail_server_type === 0}
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-              <label class="block"><span class="text-xs font-medium sr-muted">SMTP Host</span><input bind:value={cfg.mail_server} placeholder="smtp.gmail.com" class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
-              <label class="block"><span class="text-xs font-medium sr-muted">SMTP Port</span><input type="number" bind:value={cfg.mail_port} class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
+              <label class="block"><span class="text-xs font-medium sr-muted">{tr('SMTP Host')}</span><input bind:value={cfg.mail_server} placeholder="smtp.gmail.com" class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
+              <label class="block"><span class="text-xs font-medium sr-muted">{tr('SMTP Port')}</span><input type="number" bind:value={cfg.mail_port} class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
               <label class="block">
-                <span class="text-xs font-medium sr-muted">Encryption</span>
+                <span class="text-xs font-medium sr-muted">{tr('Encryption')}</span>
                 <select bind:value={cfg.mail_use_ssl} class="mt-1 sr-input w-full px-3 py-2 text-sm">
-                  <option value={0}>Plain</option>
+                  <option value={0}>{tr('Plain')}</option>
                   <option value={1}>STARTTLS (587)</option>
                   <option value={2}>SSL/TLS (465)</option>
                 </select>
               </label>
-              <label class="block"><span class="text-xs font-medium sr-muted">Login / Username</span><input bind:value={cfg.mail_login} class="mt-1 sr-input w-full px-3 py-2" /></label>
-              <label class="block md:col-span-2"><span class="text-xs font-medium sr-muted">Password (leave blank to keep)</span><input type="password" bind:value={mailPassword} class="mt-1 sr-input w-full px-3 py-2" /></label>
+              <label class="block"><span class="text-xs font-medium sr-muted">{tr('Login / Username')}</span><input bind:value={cfg.mail_login} class="mt-1 sr-input w-full px-3 py-2" /></label>
+              <label class="block md:col-span-2"><span class="text-xs font-medium sr-muted">{tr('Password (leave blank to keep)')}</span><input type="password" bind:value={mailPassword} class="mt-1 sr-input w-full px-3 py-2" /></label>
             </div>
             <div class="sr-card-alt px-3.5 py-2.5 text-xs sr-muted">
-              Tip for Gmail SMTP: use <code class="font-mono">smtp.gmail.com</code>, port <code class="font-mono">587</code>, <code class="font-mono">STARTTLS</code>, and a 16-character Google <strong>App Password</strong>.
+              {tr('Tip for Gmail SMTP: use')} <code class="font-mono">smtp.gmail.com</code>, {tr('port')} <code class="font-mono">587</code>, <code class="font-mono">STARTTLS</code>, {tr('and a 16-character Google App Password.')}
             </div>
           {:else}
             <div class="space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm {gmailStatus.connected ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300' : 'border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300'}">
                 <div>
                   {#if gmailStatus.connected}
-                    <strong>Connected</strong>{#if gmailStatus.email} — {gmailStatus.email}{/if}
+                    <strong>{tr('Connected')}</strong>{#if gmailStatus.email} — {gmailStatus.email}{/if}
                   {:else}
-                    <strong>Not connected</strong> — enter Google OAuth2 Client ID &amp; Secret, then click Connect Gmail.
+                    <strong>{tr('Not connected')}</strong> — {tr('enter Google OAuth2 Client ID & Secret, then click Connect Gmail.')}
                   {/if}
                 </div>
                 {#if gmailStatus.connected}
@@ -1233,23 +1251,23 @@
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                 <label class="block"><span class="text-xs font-medium sr-muted">Google OAuth Client ID</span><input bind:value={gmailClientId} placeholder="xxx.apps.googleusercontent.com" class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
-                <label class="block"><span class="text-xs font-medium sr-muted">Google OAuth Client Secret</span><input type="password" bind:value={gmailClientSecret} placeholder={gmailStatus.clientId ? 'Leave blank to keep saved secret' : 'GOCSPX-...'} class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
+                <label class="block"><span class="text-xs font-medium sr-muted">Google OAuth Client Secret</span><input type="password" bind:value={gmailClientSecret} placeholder={gmailStatus.clientId ? tr('Leave blank to keep saved secret') : 'GOCSPX-...'} class="mt-1 sr-input w-full px-3 py-2 font-mono text-xs" /></label>
               </div>
 
               <div class="sr-card-alt px-3.5 py-2.5 text-xs space-y-1.5">
-                <div class="sr-muted">Authorized Redirect URI to add in Google Cloud Console:</div>
+                <div class="sr-muted">{tr('Authorized Redirect URI to add in Google Cloud Console:')}</div>
                 <div class="flex flex-wrap items-center gap-2">
                   <code class="font-mono break-all select-all">{gmailRedirectUri}</code>
-                  <button type="button" onclick={copyRedirectUri} class="sr-btn-secondary px-2 py-0.5 rounded-lg">Copy</button>
+                  <button type="button" onclick={copyRedirectUri} class="sr-btn-secondary px-2 py-0.5 rounded-lg">{tr('Copy')}</button>
                 </div>
               </div>
 
               <button onclick={connectGmail} disabled={connectingGmail} class="px-4 py-2 text-sm font-medium rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50">
-                {connectingGmail ? 'Redirecting…' : gmailStatus.connected ? tr('Reconnect Gmail (OAuth2)') : tr('Connect Gmail (OAuth2)')}
+                {connectingGmail ? tr('Redirecting…') : gmailStatus.connected ? tr('Reconnect Gmail (OAuth2)') : tr('Connect Gmail (OAuth2)')}
               </button>
 
               <details class="sr-card-alt px-3.5 py-2.5 text-sm">
-                <summary class="cursor-pointer text-xs font-medium sr-muted">Advanced: Import / Edit Raw Token JSON</summary>
+                <summary class="cursor-pointer text-xs font-medium sr-muted">{tr('Advanced: Import / Edit Raw Token JSON')}</summary>
                 <textarea rows="4" bind:value={cfg.mail_gmail_token} class="mt-2 sr-input w-full px-3 py-2 font-mono text-xs"></textarea>
               </details>
             </div>
@@ -1280,7 +1298,7 @@
               class="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl border transition {securitySub === 'mode' ? 'sr-chip-active' : 'sr-btn-secondary'}"
             >
               <Icons name="shield" class="w-4 h-4" />
-              <span>Login &amp; Policy</span>
+              <span>{tr('Login & Policy')}</span>
             </button>
             <button
               type="button"
@@ -1311,21 +1329,21 @@
           {#if securitySub === 'mode'}
             <div class="sr-card p-5 space-y-5">
               <div>
-                <h2 class="font-editorial font-bold text-lg">Primary Login Method</h2>
+                <h2 class="font-editorial font-bold text-lg">{tr('Primary Login Method')}</h2>
                 <p class="text-xs sr-muted mt-0.5">
-                  Choose how users authenticate with username &amp; password.
+                  {tr('Choose how users authenticate with username & password.')}
                   <button type="button" onclick={() => (securitySub = 'oidc')} class="sr-accent-text hover:underline font-medium">OAuth2 / OIDC (Authelia)</button>
-                  and
+                  {tr('and')}
                   <button type="button" onclick={() => (securitySub = 'proxy')} class="sr-accent-text hover:underline font-medium">Reverse Proxy Auth</button>
-                  can run alongside any mode.
+                  {tr('can run alongside any mode.')}
                 </p>
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {#each ([
-                  { id: 0, title: 'Standard (Local DB)', desc: 'Authenticate using accounts stored directly in ShelfRS.' },
-                  { id: 1, title: 'LDAP / Active Directory', desc: 'Verify passwords against OpenLDAP, LLDAP, or AD. Auto-provisions users.' },
-                  { id: 2, title: 'Legacy OAuth2', desc: 'Calibre-Web legacy GitHub / Google provider linking.' },
+                  { id: 0, title: tr('Standard (Local DB)'), desc: tr('Authenticate using accounts stored directly in ShelfRS.') },
+                  { id: 1, title: 'LDAP / Active Directory', desc: tr('Verify passwords against OpenLDAP, LLDAP, or AD. Auto-provisions users.') },
+                  { id: 2, title: tr('Legacy OAuth2'), desc: tr('Calibre-Web legacy GitHub / Google provider linking.') },
                 ] as const) as m}
                   <button
                     type="button"
@@ -1335,7 +1353,7 @@
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-semibold text-sm">{m.title}</span>
                       {#if cfg.config_login_type === m.id}
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold sr-accent-btn">Active</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold sr-accent-btn">{tr('Active')}</span>
                       {/if}
                     </div>
                     <p class="text-xs sr-muted leading-relaxed">{m.desc}</p>
@@ -1907,6 +1925,7 @@
       {:else if tab === 'stats'}
         <StatsView
           isAdmin={true}
+          libraryOnly={true}
           onQuickFilter={(f) => onQuickFilter?.(f)}
           onOpenFacet={(kind, id, label) => onOpenFacet?.(kind, id, label)}
           onOpenAdminDuplicates={() => switchTab('duplicates')}

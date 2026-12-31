@@ -5,6 +5,8 @@
 
   let {
     isAdmin = false,
+    personalOnly = false,
+    libraryOnly = false,
     onQuickFilter,
     onOpenFacet,
     onOpenAdminDuplicates,
@@ -12,6 +14,8 @@
     notify,
   }: {
     isAdmin?: boolean;
+    personalOnly?: boolean;
+    libraryOnly?: boolean;
     onQuickFilter: (filter: 'all' | 'recent' | 'rated4' | 'unrated' | 'nocover') => void;
     onOpenFacet: (kind: string, id: number, name: string) => void;
     onOpenAdminDuplicates?: () => void;
@@ -185,6 +189,7 @@
 
     <!-- KPI Cards -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {#if !personalOnly}
       <div class="rounded-2xl p-4 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
         <div class="text-xs text-stone-500">{tr('Books')}</div>
         <div class="text-2xl font-bold mt-1">{ov.books.toLocaleString()}</div>
@@ -216,8 +221,9 @@
         </div>
         <div class="text-[11px] text-stone-400 mt-0.5">{data.library.duplicates.groups} {tr('groups')}</div>
       </button>
+      {/if}
 
-      {#if r}
+      {#if r && !libraryOnly}
         <div class="rounded-2xl p-4 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
           <div class="text-xs text-stone-500">{tr('Finished')}</div>
           <div class="text-2xl font-bold mt-1 text-orange-800 dark:text-amber-400">{r.finished}</div>
@@ -242,7 +248,7 @@
     </div>
 
     <!-- Reading Goal + Activity Heatmap -->
-    {#if r}
+    {#if r && !libraryOnly}
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="rounded-2xl p-5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 flex flex-col justify-between gap-4">
           <div class="flex items-start justify-between gap-2">
@@ -339,7 +345,8 @@
     {/if}
 
     <!-- Monthly Charts -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 {personalOnly ? '' : 'lg:grid-cols-2'} gap-4">
+      {#if !personalOnly}
       <div class="rounded-2xl p-5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
         <h2 class="text-sm font-semibold mb-4">{tr('Books Added')} <span class="text-xs font-normal text-stone-400">(12 {tr('months')})</span></h2>
         <div class="h-36 flex items-end gap-1.5">
@@ -356,8 +363,9 @@
           {/each}
         </div>
       </div>
+      {/if}
 
-      {#if r}
+      {#if r && !libraryOnly}
         <div class="rounded-2xl p-5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
           <h2 class="text-sm font-semibold mb-4">{tr('Books Finished')} <span class="text-xs font-normal text-stone-400">(12 {tr('months')})</span></h2>
           <div class="h-36 flex items-end gap-1.5">
@@ -395,6 +403,7 @@
     </div>
 
     <!-- Metadata Health + Formats + Languages -->
+    {#if !personalOnly}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div class="rounded-2xl p-5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 space-y-3">
         <h2 class="text-sm font-semibold">{tr('Metadata Health')}</h2>
@@ -526,9 +535,10 @@
         {/if}
       </div>
     </div>
+    {/if}
 
     <!-- Recent Reading Activity -->
-    {#if r && r.recent.length > 0}
+    {#if r && !libraryOnly && r.recent.length > 0}
       <div class="rounded-2xl p-5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
         <h2 class="text-sm font-semibold mb-3">{tr('Recent Reading Activity')}</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -560,9 +570,11 @@
     {/if}
 
     <!-- About -->
+    {#if !personalOnly}
     <div class="rounded-2xl p-5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-sm text-stone-600 dark:text-stone-400">
       Powered by <strong>{data.app.title} — ShelfRS v{data.app.version}</strong> (Rust + Axum + Svelte 5 + Tailwind CSS),
       licensed under <strong>GNU GPL v3.0+</strong>. Drop-in compatible with Calibre <code>metadata.db</code>.
     </div>
+    {/if}
   {/if}
 </div>

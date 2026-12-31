@@ -352,6 +352,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_md5_hex_matches_rfc1321() {
+        assert_eq!(md5_hex(b"a1b2-c3d4-e5f6"), "aeb3847793bc687fdc3deac8449a966d");
+        assert_eq!(md5_hex(b"123456"), "e10adc3949ba59abbe56e057f20f883e");
+    }
+
+    #[test]
     fn test_gdrive_secrets_and_watch_validation() {
         let json = r#"{"web":{"client_id":"cid","client_secret":"sec","redirect_uris":["http://x/gdrive/callback"]}}"#;
         let s = parse_client_secrets(json).unwrap();

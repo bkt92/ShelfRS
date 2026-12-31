@@ -37,6 +37,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/kosync/devices", post(ui_kosync_add_device))
         .route("/api/v1/kosync/devices/{id}", axum::routing::patch(ui_kosync_rename_device).delete(ui_kosync_revoke_device))
         .route("/api/v1/kosync/send-to-device", post(ui_kosync_create_send_shelf))
+        .route("/api/v1/kosync/link", post(ui_kosync_link_document))
+        .route("/api/v1/kosync/link/{document}", delete(ui_kosync_unlink_document))
+        .route("/api/v1/kosync/progress/unlinked", delete(ui_kosync_clear_unlinked))
+        .route("/api/v1/kosync/progress/{document}", delete(ui_kosync_delete_progress))
 }
 
 fn kosync_error(status: StatusCode, code: u16, message: &str) -> Response {
@@ -72,8 +76,8 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 fn extract_auth(headers: &HeaderMap) -> Option<(String, String)> {
-    let user = headers.get("x-auth-user")?.to_str().ok()?.to_string();
-    let key = headers.get("x-auth-key")?.to_str().ok()?.to_string();
+    let user = headers.get("x-auth-user")?.to_str().ok()?.trim().to_string();
+    let key = headers.get("x-auth-key")?.to_str().ok()?.trim().to_string();
     if is_valid_key_field(&user) && is_valid_field(&key) {
         Some((user, key))
     } else {
@@ -85,10 +89,23 @@ fn authorize(state: &AppState, headers: &HeaderMap) -> Option<(String, String)> 
     if !state.app_db.kosync_enabled() {
         return None;
     }
-    let (user, key) = extract_auth(headers)?;
+    let Some((user, key)) = extract_auth(headers) else {
+        tracing::warn!(
+            has_user = headers.contains_key("x-auth-user"),
+            has_key = headers.contains_key("x-auth-key"),
+            "kosync auth rejected: missing or invalid auth headers"
+        );
+        return None;
+    };
     if state.app_db.kosync_authorize_key(&user, &key, None) {
         Some((user, key))
     } else {
+        tracing::warn!(
+            user = %user,
+            key_len = key.len(),
+            has_upper = key.bytes().any(|b| b.is_ascii_uppercase()),
+            "kosync auth rejected: key did not match account or device password"
+        );
         None
     }
 }
@@ -213,6 +230,13 @@ async fn update_progress(
         return kosync_error(StatusCode::UNAUTHORIZED, 2001, "Unauthorized");
     };
     if !state.app_db.kosync_authorize_key(&user, &key, body.device.as_deref()) {
+        tracing::warn!(
+            user = %user,
+            device = ?body.device,
+            key_len = key.len(),
+            has_upper = key.bytes().any(|b| b.is_ascii_uppercase()),
+            "kosync progress update rejected: key did not match account or device password"
+        );
         return kosync_error(StatusCode::UNAUTHORIZED, 2001, "Unauthorized");
     }
     let doc = body.document.as_deref().unwrap_or("");
@@ -280,7 +304,12 @@ async fn get_progress(
             "Field 'document' not provided.",
         );
     }
-    match state.app_db.kosync_get_progress(&user, &doc) {
+    let result = if let Some(book_id) = state.app_db.kosync_find_book_by_document(&doc) {
+        Ok(state.app_db.kosync_latest_progress_for_book(&user, book_id, Some(&doc)))
+    } else {
+        state.app_db.kosync_get_progress(&user, &doc)
+    };
+    match result {
         Ok(Some((progress, percentage, device, device_id, timestamp))) => {
             let mut obj = serde_json::Map::new();
             obj.insert("document".into(), serde_json::Value::String(doc));
@@ -309,14 +338,7 @@ async fn ui_kosync_me(
         Ok(u) if !u.is_anonymous() => u,
         _ => return json_error(StatusCode::UNAUTHORIZED, "Login required"),
     };
-    let host = headers
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("localhost:8083");
-    let proto = headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("http");
+    let base_url = state.effective_base_url(&headers);
     let enabled = state.app_db.kosync_enabled();
     let registered = state.app_db.kosync_has_any_auth(user.id, &user.name);
     let legacy_registered = state
@@ -343,12 +365,19 @@ async fn ui_kosync_me(
                 .collect()
         })
         .unwrap_or_default();
+    let mut seen_books = std::collections::HashSet::new();
     let progress: Vec<_> = raw_progress
         .into_iter()
-        .map(|(document, progress, percentage, device, device_id, timestamp)| {
+        .filter_map(|(document, progress, percentage, device, device_id, timestamp)| {
             let book_id = doc_map.get(&document).copied();
+            // Deduplicate multiple hashes linked to the same book (keep newest, since raw_progress is sorted DESC).
+            if let Some(bid) = book_id {
+                if !seen_books.insert(bid) {
+                    return None;
+                }
+            }
             let title = book_id.and_then(|id| titles_map.get(&id).cloned());
-            serde_json::json!({
+            Some(serde_json::json!({
                 "document": document,
                 "book_id": book_id,
                 "title": title,
@@ -357,7 +386,7 @@ async fn ui_kosync_me(
                 "device": device,
                 "device_id": device_id,
                 "timestamp": timestamp,
-            })
+            }))
         })
         .collect();
     let send_shelf = state.app_db.get_send_to_device_shelf(user.id).ok().flatten();
@@ -365,7 +394,6 @@ async fn ui_kosync_me(
         .as_ref()
         .map(|s| state.app_db.get_shelf_book_ids(s.id).unwrap_or_default().len())
         .unwrap_or(0);
-    let base_url = format!("{proto}://{host}");
     Json(serde_json::json!({
         "enabled": enabled,
         "server_url": base_url,
@@ -457,6 +485,102 @@ async fn ui_kosync_revoke_device(
     match state.app_db.kosync_revoke_device_password(user.id, id) {
         Ok(true) => Json(serde_json::json!({ "ok": true })).into_response(),
         Ok(false) => json_error(StatusCode::NOT_FOUND, "Device password not found"),
+        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct LinkDocBody {
+    document: String,
+    book_id: i64,
+    #[serde(default)]
+    format: Option<String>,
+}
+
+async fn ui_kosync_link_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+    Json(body): Json<LinkDocBody>,
+) -> Response {
+    let user = match require_api_user(&state, &headers, ci.0) {
+        Ok(u) if !u.is_anonymous() => u,
+        _ => return json_error(StatusCode::UNAUTHORIZED, "Login required"),
+    };
+    let doc = body.document.trim();
+    if !is_servable_document(doc) {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid document hash");
+    }
+    let Some(db) = state.current_calibre_db() else {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "Calibre database not configured");
+    };
+    let Ok(Some(book)) = db.get_book(body.book_id) else {
+        return json_error(StatusCode::NOT_FOUND, "Book not found");
+    };
+    let fmt = body
+        .format
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .or_else(|| book.formats.first().map(|f| f.format.to_ascii_lowercase()))
+        .unwrap_or_else(|| "epub".to_string());
+    state.app_db.kosync_link_document(doc, book.id, &fmt);
+    if let Ok(Some((_, pct, _, _, _))) = state.app_db.kosync_get_progress(&user.name, doc) {
+        state.app_db.set_book_read_progress_status(user.id, book.id, pct);
+    }
+    Json(serde_json::json!({
+        "ok": true,
+        "document": doc,
+        "book_id": book.id,
+        "title": book.title,
+        "format": fmt,
+    }))
+    .into_response()
+}
+
+async fn ui_kosync_unlink_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+    Path(document): Path<String>,
+) -> Response {
+    let _user = match require_api_user(&state, &headers, ci.0) {
+        Ok(u) if !u.is_anonymous() => u,
+        _ => return json_error(StatusCode::UNAUTHORIZED, "Login required"),
+    };
+    match state.app_db.kosync_unlink_document(document.trim()) {
+        Ok(ok) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn ui_kosync_delete_progress(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+    Path(document): Path<String>,
+) -> Response {
+    let user = match require_api_user(&state, &headers, ci.0) {
+        Ok(u) if !u.is_anonymous() => u,
+        _ => return json_error(StatusCode::UNAUTHORIZED, "Login required"),
+    };
+    match state.app_db.kosync_delete_progress(&user.name, document.trim()) {
+        Ok(ok) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn ui_kosync_clear_unlinked(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+) -> Response {
+    let user = match require_api_user(&state, &headers, ci.0) {
+        Ok(u) if !u.is_anonymous() => u,
+        _ => return json_error(StatusCode::UNAUTHORIZED, "Login required"),
+    };
+    match state.app_db.kosync_delete_unlinked_progress(&user.name) {
+        Ok(deleted) => Json(serde_json::json!({ "ok": true, "deleted": deleted })).into_response(),
         Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }
