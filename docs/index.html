@@ -486,14 +486,46 @@
       </div>
 
       <div class="tabs" role="tablist">
-        <button class="tab-btn active" type="button" data-tab="binary">Prebuilt Binary</button>
+        <button class="tab-btn active" type="button" data-tab="docker">Docker Compose</button>
+        <button class="tab-btn" type="button" data-tab="binary">Prebuilt Binary</button>
         <button class="tab-btn" type="button" data-tab="source">Build from Source</button>
         <button class="tab-btn" type="button" data-tab="systemd">systemd Service</button>
         <button class="tab-btn" type="button" data-tab="proxy">Caddy / Nginx</button>
         <button class="tab-btn" type="button" data-tab="tls">Native HTTPS</button>
       </div>
 
-      <div class="tab-panel active" data-panel="binary">
+      <div class="tab-panel active" data-panel="docker">
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre># docker-compose.yml
+services:
+  shelfrs:
+    image: ghcr.io/bkt92/shelfrs:latest
+    container_name: shelfrs
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8083:8083"
+    environment:
+      RUST_LOG: "info"
+      # SECRET_KEY: "change-me-to-a-64-char-hex-string"
+    volumes:
+      - ./data:/data
+      - /path/to/calibre-library:/library
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+# Pull prebuilt image and start (or upgrade later):
+docker compose pull &amp;&amp; docker compose up -d</pre>
+        </div>
+        <div class="note">
+          <strong>Pin a version:</strong> Replace <code class="inline">:latest</code> with <code class="inline">:1.0.1</code> if you prefer pinned upgrades. Run <code class="inline">docker compose logs -f</code> to verify startup.
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="binary">
         <div class="code-wrap">
           <button class="copy-btn" type="button">Copy</button>
           <pre>mkdir -p /opt/shelfrs/data &amp;&amp; cd /opt/shelfrs

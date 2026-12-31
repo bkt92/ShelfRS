@@ -105,11 +105,45 @@ Open `http://<server-ip>:8083` in your browser.
 - **Default admin credentials** (on a fresh `app.db`): `admin` / `admin123` — **change immediately** after first login (or reset via `./shelfrs -p ./data/app.db -s admin:NewStrongPassword`).
 - Keep `metadata_plugins/` beside the `shelfrs` binary (or set `CW_METADATA_PLUGINS_DIR=/path/to/metadata_plugins`).
 
-### Option 2: Docker (GitHub Container Registry)
+### Option 2: Docker & Docker Compose (Prebuilt GHCR Image)
 
-Prebuilt images are published automatically to `ghcr.io/bkt92/shelfrs`:
+Prebuilt images are published automatically to `ghcr.io/bkt92/shelfrs` (use `:latest` or pin a release like `:1.0.1`).
+
+**Quick start with Docker Compose** (create `docker-compose.yml` or edit the bundled [docker-compose.yml](docker-compose.yml)):
+
+```yaml
+services:
+  shelfrs:
+    image: ghcr.io/bkt92/shelfrs:latest
+    container_name: shelfrs
+    restart: unless-stopped
+    ports:
+      # Bind to localhost behind Caddy/Nginx/Traefik in production:
+      - "127.0.0.1:8083:8083"
+    environment:
+      # Optional: strong persistent secret (openssl rand -hex 32)
+      # SECRET_KEY: "change-me-to-a-64-char-hex-string"
+      RUST_LOG: "info"
+    volumes:
+      - ./data:/data
+      - /path/to/calibre-library:/library
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+```
+
+Pull the prebuilt image and start (or update later):
 
 ```bash
+docker compose pull && docker compose up -d
+```
+
+**Or run directly with `docker run`:**
+
+```bash
+docker pull ghcr.io/bkt92/shelfrs:latest
 docker run -d \
   --name shelfrs \
   --restart unless-stopped \
@@ -117,13 +151,6 @@ docker run -d \
   -v $(pwd)/data:/data \
   -v /path/to/calibre-library:/library \
   ghcr.io/bkt92/shelfrs:latest
-```
-
-Or use the bundled [docker-compose.yml](docker-compose.yml):
-
-```bash
-# Edit /path/to/calibre-library in docker-compose.yml first
-docker compose up -d
 ```
 
 ### Option 3: Build from Source
