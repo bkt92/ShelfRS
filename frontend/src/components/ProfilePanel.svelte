@@ -86,6 +86,20 @@
   let oidcStatus = $state<{ enabled: boolean; provider_name: string; linked: boolean } | null>(null);
   let koboInfo = $state<{ token: string; api_endpoint: string } | null>(null);
   let koboBusy = $state(false);
+  let revokingSessions = $state(false);
+
+  async function revokeOtherSessions() {
+    if (!confirm(tr('Sign out of all other browsers and devices?'))) return;
+    revokingSessions = true;
+    try {
+      const res = await api.revokeOtherSessions();
+      notify('success', `${tr('Signed out other sessions:')} ${res.revoked}`);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : tr('Failed revoking other sessions'));
+    } finally {
+      revokingSessions = false;
+    }
+  }
 
   const canPasswd = $derived(hasRole(user, ROLE.PASSWD) || hasRole(user, ROLE.ADMIN));
   const myShelves = $derived(shelves.filter((s) => s.user_id === user.id));
@@ -540,6 +554,21 @@
               {/if}
             </div>
           {/if}
+        </div>
+
+        <div class="sr-card p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-editorial font-bold text-lg">{tr('Active Sessions')}</h2>
+            <p class="text-xs sr-muted mt-0.5">{tr('Revoke all other signed-in browsers and devices while keeping this session active.')}</p>
+          </div>
+          <button
+            type="button"
+            disabled={revokingSessions}
+            onclick={revokeOtherSessions}
+            class="px-4 py-2 text-xs font-semibold rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-50 shrink-0"
+          >
+            {revokingSessions ? tr('Revoking…') : tr('Sign Out Other Devices')}
+          </button>
         </div>
       {:else if tab === 'library'}
         {#if hasOwnLib && !user.is_child}

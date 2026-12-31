@@ -1,5 +1,5 @@
 use std::convert::Infallible;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
@@ -39,6 +39,92 @@ struct ErrorBody {
 
 pub fn json_error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(ErrorBody { error: msg.into() })).into_response()
+}
+
+fn normalize_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6)),
+        v4 => v4,
+    }
+}
+
+fn parse_header_ip(headers: &HeaderMap, name: &str) -> Option<IpAddr> {
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .and_then(|s| s.parse::<IpAddr>().ok())
+        .map(normalize_ip)
+}
+
+/// Resolves the real client IP while defending against spoofed headers.
+/// Only trusts Cloudflare/proxy headers when the direct socket peer matches
+/// `config_reverse_proxy_trusted_ips`.
+pub fn resolve_client_ip(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Option<SocketAddr>,
+) -> String {
+    let trusted_ips = state.config.read().config_reverse_proxy_trusted_ips.clone();
+    let trust_cf = state.app_db.ipban_config().trust_cloudflare;
+    let peer_ip = peer.map(|p| normalize_ip(p.ip()));
+
+    let peer_trusted = match peer_ip {
+        Some(ip) => is_trusted_proxy_source(&ip.to_string(), &trusted_ips),
+        None => true,
+    };
+
+    if peer_trusted {
+        if trust_cf {
+            if let Some(ip) = parse_header_ip(headers, "cf-connecting-ip") {
+                return ip.to_string();
+            }
+            if let Some(ip) = parse_header_ip(headers, "true-client-ip") {
+                return ip.to_string();
+            }
+        }
+        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            let ips: Vec<IpAddr> = xff
+                .split(',')
+                .filter_map(|s| s.trim().parse::<IpAddr>().ok().map(normalize_ip))
+                .collect();
+            // Walk right-to-left skipping trusted proxy hops to resist client spoofing.
+            if let Some(ip) = ips
+                .iter()
+                .rev()
+                .find(|ip| !is_trusted_proxy_source(&ip.to_string(), &trusted_ips))
+                .or_else(|| ips.first())
+            {
+                return ip.to_string();
+            }
+        }
+        if let Some(ip) = parse_header_ip(headers, "x-real-ip") {
+            return ip.to_string();
+        }
+    }
+
+    peer_ip
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|| "unknown".into())
+}
+
+pub fn format_ban_remaining(secs: i64) -> String {
+    let s = secs.max(1);
+    let h = s / 3600;
+    let m = (s % 3600) / 60;
+    if h > 0 && m > 0 {
+        format!("{h}h {m}m")
+    } else if h > 0 {
+        format!("{h}h")
+    } else if m > 0 {
+        format!("{m}m")
+    } else {
+        format!("{s}s")
+    }
+}
+
+pub fn ip_is_whitelisted(ip: &str, whitelist: &str) -> bool {
+    !whitelist.trim().is_empty() && is_trusted_proxy_source(ip, whitelist)
 }
 
 pub fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -122,11 +208,69 @@ pub fn user_from_cookie(state: &AppState, headers: &HeaderMap) -> Option<User> {
     state.app_db.find_user_by_id(payload.user_id).ok().flatten()
 }
 
-/// Resolve user from HTTP Basic Auth header.
-pub fn user_from_basic_auth(state: &AppState, headers: &HeaderMap) -> Option<User> {
+/// Returns `true` when the request appears to be over HTTPS (forwarded proto,
+/// configured HTTPS Public URL, or native TLS cert/key configured).
+pub fn is_https_request(state: &AppState, headers: &HeaderMap) -> bool {
+    if let Some(proto) = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.split(',').next().unwrap_or(s).trim())
+    {
+        if proto.eq_ignore_ascii_case("https") {
+            return true;
+        }
+    }
+    if state.app_db.public_url().starts_with("https://") {
+        // Only mark cookie Secure when forwarded proto isn't explicitly plain HTTP
+        // (allows LAN testing over http://192.168.x.x even when public_url is set).
+        let explicit_http = headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.split(',').next().unwrap_or(s).trim().eq_ignore_ascii_case("http"))
+            .unwrap_or(false);
+        if !explicit_http {
+            let host = headers
+                .get(header::HOST)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("");
+            let is_local_host = host.starts_with("127.0.0.1")
+                || host.starts_with("localhost")
+                || host.starts_with("[::1]");
+            if !is_local_host {
+                return true;
+            }
+        }
+    }
+    let cfg = state.config.read();
+    let has_cert = cfg.config_certfile.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+    let has_key = cfg.config_keyfile.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+    has_cert && has_key
+}
+
+/// Resolve user from HTTP Basic Auth header (records IP Ban failures on bad credentials).
+pub fn user_from_basic_auth(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Option<SocketAddr>,
+) -> Option<User> {
     let auth_hdr = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let (username, password) = parse_basic_auth(auth_hdr)?;
-    let user = state.app_db.find_user_by_name(&username).ok().flatten()?;
+    let client_ip = resolve_client_ip(state, headers, peer);
+    let now_ts = chrono::Utc::now().timestamp();
+    let ban_cfg = state.app_db.ipban_config();
+    let whitelisted = ip_is_whitelisted(&client_ip, &ban_cfg.whitelist);
+    if ban_cfg.enabled && !whitelisted && state.app_db.ipban_check_banned(&client_ip, now_ts).is_some() {
+        return None;
+    }
+    let user = match state.app_db.find_user_by_name(&username).ok().flatten() {
+        Some(u) => u,
+        None => {
+            if ban_cfg.enabled && !whitelisted {
+                let _ = state.app_db.ipban_record_failure(&client_ip, &username, &ban_cfg, now_ts);
+            }
+            return None;
+        }
+    };
     if user.name.eq_ignore_ascii_case("guest") {
         return if state.config.read().config_anonbrowse == 1 {
             Some(user)
@@ -135,9 +279,13 @@ pub fn user_from_basic_auth(state: &AppState, headers: &HeaderMap) -> Option<Use
         };
     }
     if verify_password_cached(&username, &password, &user.password) {
+        state.app_db.ipban_record_success(&client_ip, now_ts);
         Some(user)
     } else {
-        tracing::warn!("OPDS Basic Auth failed for user '{}'", username);
+        tracing::warn!("OPDS Basic Auth failed for user '{}' from {}", username, client_ip);
+        if ban_cfg.enabled && !whitelisted {
+            let _ = state.app_db.ipban_record_failure(&client_ip, &username, &ban_cfg, now_ts);
+        }
         None
     }
 }
@@ -145,7 +293,7 @@ pub fn user_from_basic_auth(state: &AppState, headers: &HeaderMap) -> Option<Use
 pub fn current_user(state: &AppState, headers: &HeaderMap, peer: Option<SocketAddr>) -> Option<User> {
     user_from_cookie(state, headers)
         .or_else(|| user_from_reverse_proxy(state, headers, peer))
-        .or_else(|| user_from_basic_auth(state, headers))
+        .or_else(|| user_from_basic_auth(state, headers, peer))
 }
 
 /// Require authenticated user (or Guest if `config_anonbrowse == 1`) for JSON API.
@@ -172,7 +320,7 @@ pub fn require_opds_user(
     headers: &HeaderMap,
     peer: Option<SocketAddr>,
 ) -> Result<User, Response> {
-    if let Some(u) = user_from_basic_auth(state, headers) {
+    if let Some(u) = user_from_basic_auth(state, headers, peer) {
         return Ok(u);
     }
     if let Some(u) = user_from_reverse_proxy(state, headers, peer) {
@@ -228,7 +376,11 @@ pub fn require_html_user(
     Err(Redirect::to(&format!("/login?next={encoded_next}")).into_response())
 }
 
-pub fn set_session_cookie(state: &AppState, user_id: i64) -> Result<HeaderValue, Response> {
+pub fn set_session_cookie(
+    state: &AppState,
+    headers: &HeaderMap,
+    user_id: i64,
+) -> Result<HeaderValue, Response> {
     let (token, payload) = state.sessions.create_token(user_id);
     if let Err(e) = state
         .app_db
@@ -236,17 +388,19 @@ pub fn set_session_cookie(state: &AppState, user_id: i64) -> Result<HeaderValue,
     {
         return Err(json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
     }
+    let secure = if is_https_request(state, headers) { "; Secure" } else { "" };
     let cookie = format!(
-        "{}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2678400",
+        "{}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2678400{secure}",
         state.cookie_name
     );
     HeaderValue::from_str(&cookie)
         .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "Invalid cookie header"))
 }
 
-pub fn clear_session_cookie(state: &AppState) -> HeaderValue {
+pub fn clear_session_cookie(state: &AppState, headers: &HeaderMap) -> HeaderValue {
+    let secure = if is_https_request(state, headers) { "; Secure" } else { "" };
     let cookie = format!(
-        "{}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+        "{}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}",
         state.cookie_name
     );
     HeaderValue::from_str(&cookie).expect("valid clear cookie header")

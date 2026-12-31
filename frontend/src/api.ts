@@ -444,6 +444,26 @@ export const api = {
     }),
   adminGmailDisconnect: () =>
     req<{ ok: boolean }>('/api/v1/admin/mail/gmail/disconnect', { method: 'POST' }),
+  adminGetIpBan: () => req<IpBanStatusResponse>('/api/v1/admin/ipban'),
+  adminSaveIpBanConfig: (payload: IpBanConfig & { trusted_proxy_ips?: string }) =>
+    req<{ ok: boolean; config: IpBanConfig; trusted_proxy_ips: string; your_ip: string }>(
+      '/api/v1/admin/ipban/config',
+      { method: 'PUT', body: JSON.stringify(payload) }
+    ),
+  adminManualIpBan: (ip: string, duration_hours?: number, reason?: string) =>
+    req<{ ok: boolean }>('/api/v1/admin/ipban/ban', {
+      method: 'POST',
+      body: JSON.stringify({ ip, duration_hours, reason }),
+    }),
+  adminUnbanIp: (ip: string) =>
+    req<{ ok: boolean }>('/api/v1/admin/ipban/unban', {
+      method: 'POST',
+      body: JSON.stringify({ ip }),
+    }),
+  adminClearIpBan: () =>
+    req<{ ok: boolean; cleared: number }>('/api/v1/admin/ipban', { method: 'DELETE' }),
+  revokeOtherSessions: () =>
+    req<{ ok: boolean; revoked: number }>('/api/v1/me/sessions/revoke-others', { method: 'POST' }),
   getBookmark: (bookId: number, format: string) =>
     req<{ bookmark: string }>(`/api/v1/books/${bookId}/bookmark/${format.toLowerCase()}`),
   saveBookmark: (bookId: number, format: string, bookmark: string) =>
@@ -862,6 +882,35 @@ export interface DuplicatesResponse {
   total_groups: number;
   total_duplicates: number;
   groups: DuplicateGroup[];
+}
+
+export interface IpBanConfig {
+  enabled: boolean;
+  max_attempts: number;
+  duration_hours: number;
+  window_minutes: number;
+  trust_cloudflare: boolean;
+  whitelist: string;
+}
+
+export interface IpBanEntry {
+  ip: string;
+  failed_attempts: number;
+  first_failed_at: number;
+  last_failed_at: number;
+  last_username: string;
+  banned_until: number;
+  reason: string;
+  is_banned: boolean;
+}
+
+export interface IpBanStatusResponse {
+  config: IpBanConfig;
+  trusted_proxy_ips: string;
+  your_ip: string;
+  peer_ip: string;
+  now_ts: number;
+  entries: IpBanEntry[];
 }
 
 export function formatBytes(bytes: number): string {

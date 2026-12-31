@@ -30,10 +30,14 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/books/{id}/toggle-read", post(toggle_read))
         .route("/api/v1/books/{id}/toggle-archived", post(toggle_archived))
         .route("/api/v1/books/bulk", post(bulk_books))
-        .route("/api/v1/upload", post(upload_json))
+        .route(
+            "/api/v1/upload",
+            post(upload_json).layer(axum::extract::DefaultBodyLimit::max(512 * 1024 * 1024)),
+        )
         .route("/api/v1/shelves/{id}", put(update_shelf).delete(delete_shelf))
         .route("/api/v1/shelves/{id}/books/{book_id}", post(add_book_to_shelf).delete(remove_book_from_shelf))
         .route("/api/v1/profile", put(update_profile))
+        .route("/api/v1/me/sessions/revoke-others", post(revoke_other_sessions))
         .route("/api/v1/tasks", get(list_tasks))
         .route("/api/v1/tasks/{id}/cancel", post(cancel_task))
         .route("/api/v1/admin/overview", get(admin_overview))
@@ -82,6 +86,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/admin/taxonomy/{kind}/{id}", put(admin_rename_taxonomy).delete(admin_delete_taxonomy))
         .route("/api/v1/admin/taxonomy/{kind}/{id}/books", get(admin_list_taxonomy_books).post(admin_assign_taxonomy_books))
         .route("/api/v1/admin/taxonomy/{kind}/{id}/books/{book_id}", delete(admin_unassign_taxonomy_book))
+        .route("/api/v1/admin/ipban", get(admin_get_ipban).delete(admin_clear_ipban))
+        .route("/api/v1/admin/ipban/config", put(admin_save_ipban_config))
+        .route("/api/v1/admin/ipban/ban", post(admin_manual_ipban))
+        .route("/api/v1/admin/ipban/unban", post(admin_unban_ip))
 }
 
 fn require_admin(state: &AppState, headers: &HeaderMap, ci: MaybeConnectInfo) -> Result<shelf_db::User, Response> {
@@ -1198,6 +1206,11 @@ async fn admin_overview(
     cfg_view.public_url = state.app_db.public_url();
     cfg_view.default_convert_engine = state.app_db.default_convert_engine();
     cfg_view.kosync_enabled = state.app_db.kosync_enabled();
+    let default_admin_password = users
+        .iter()
+        .find(|u| u.name.eq_ignore_ascii_case("admin"))
+        .map(|u| shelf_auth::verify_password(constants::DEFAULT_PASSWORD, &u.password))
+        .unwrap_or(false);
     Json(serde_json::json!({
         "version": constants::STABLE_VERSION,
         "engine": "rust",
@@ -1207,6 +1220,7 @@ async fn admin_overview(
         "users": users,
         "config": cfg_view,
         "tasks_count": state.tasks.list().len(),
+        "default_admin_password": default_admin_password,
     }))
     .into_response()
 }
@@ -1965,7 +1979,7 @@ async fn apply_book_cover_url(
             "GET",
             &host,
             &path_part,
-            &[("User-Agent", "Calibre-Web-RS/1.0.0")],
+            &[("User-Agent", "Calibre-Web-RS/1.0.1")],
             None,
         )
     })
@@ -4171,6 +4185,170 @@ async fn admin_delete_library(
     match state.app_db.delete_library(id) {
         Ok(true) => Json(serde_json::json!({ "ok": true })).into_response(),
         Ok(false) => json_error(StatusCode::NOT_FOUND, "Library not found"),
+        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+// ---------- Admin IP Ban ----------
+
+async fn admin_get_ipban(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+) -> Response {
+    if let Err(r) = require_admin(&state, &headers, ci) {
+        return r;
+    }
+    let now_ts = chrono::Utc::now().timestamp();
+    let cfg = state.app_db.ipban_config();
+    let trusted_proxy_ips = state.config.read().config_reverse_proxy_trusted_ips.clone();
+    let your_ip = crate::auth::resolve_client_ip(&state, &headers, ci.0);
+    let peer_ip = ci.0.map(|a| a.ip().to_string()).unwrap_or_default();
+    let entries = state.app_db.ipban_list(now_ts).unwrap_or_default();
+    Json(serde_json::json!({
+        "config": cfg,
+        "trusted_proxy_ips": trusted_proxy_ips,
+        "your_ip": your_ip,
+        "peer_ip": peer_ip,
+        "now_ts": now_ts,
+        "entries": entries,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct IpBanConfigBody {
+    enabled: bool,
+    max_attempts: i64,
+    duration_hours: i64,
+    window_minutes: i64,
+    #[serde(default)]
+    trust_cloudflare: bool,
+    #[serde(default)]
+    whitelist: String,
+    trusted_proxy_ips: Option<String>,
+}
+
+async fn admin_save_ipban_config(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+    Json(body): Json<IpBanConfigBody>,
+) -> Response {
+    if let Err(r) = require_admin(&state, &headers, ci) {
+        return r;
+    }
+    let next = shelf_db::IpBanConfig {
+        enabled: body.enabled,
+        max_attempts: body.max_attempts,
+        duration_hours: body.duration_hours,
+        window_minutes: body.window_minutes,
+        trust_cloudflare: body.trust_cloudflare,
+        whitelist: body.whitelist,
+    };
+    let saved = match state.app_db.set_ipban_config(&next) {
+        Ok(c) => c,
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    if let Some(trusted) = body.trusted_proxy_ips {
+        let mut cfg = state.config.read().clone();
+        cfg.config_reverse_proxy_trusted_ips = trusted.trim().to_string();
+        if let Err(e) = state.app_db.save_config(&cfg) {
+            return json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+        }
+        *state.config.write() = cfg;
+    }
+    let your_ip = crate::auth::resolve_client_ip(&state, &headers, ci.0);
+    let trusted_proxy_ips = state.config.read().config_reverse_proxy_trusted_ips.clone();
+    Json(serde_json::json!({
+        "ok": true,
+        "config": saved,
+        "trusted_proxy_ips": trusted_proxy_ips,
+        "your_ip": your_ip,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct IpBanManualBody {
+    ip: String,
+    duration_hours: Option<i64>,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn admin_manual_ipban(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+    Json(body): Json<IpBanManualBody>,
+) -> Response {
+    if let Err(r) = require_admin(&state, &headers, ci) {
+        return r;
+    }
+    let now_ts = chrono::Utc::now().timestamp();
+    let default_hours = state.app_db.ipban_config().duration_hours;
+    let hours = body.duration_hours.unwrap_or(default_hours).clamp(1, 720);
+    match state.app_db.ipban_manual_ban(&body.ip, hours, &body.reason, now_ts) {
+        Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct IpBanIpBody {
+    ip: String,
+}
+
+async fn admin_unban_ip(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+    Json(body): Json<IpBanIpBody>,
+) -> Response {
+    if let Err(r) = require_admin(&state, &headers, ci) {
+        return r;
+    }
+    match state.app_db.ipban_unban(&body.ip) {
+        Ok(ok) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn revoke_other_sessions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+) -> Response {
+    let user = match require_api_user(&state, &headers, ci.0) {
+        Ok(u) if !u.is_anonymous() => u,
+        _ => return json_error(StatusCode::UNAUTHORIZED, "Authentication required"),
+    };
+    let Some(token) = crate::auth::extract_cookie(&headers, &state.cookie_name) else {
+        return json_error(StatusCode::BAD_REQUEST, "No active session cookie");
+    };
+    let Some(payload) = state.sessions.verify_token(token) else {
+        return json_error(StatusCode::UNAUTHORIZED, "Invalid session");
+    };
+    match state
+        .app_db
+        .delete_other_user_sessions(user.id, &payload.session_key)
+    {
+        Ok(revoked) => Json(serde_json::json!({ "ok": true, "revoked": revoked })).into_response(),
+        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn admin_clear_ipban(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+) -> Response {
+    if let Err(r) = require_admin(&state, &headers, ci) {
+        return r;
+    }
+    match state.app_db.ipban_clear_all() {
+        Ok(cleared) => Json(serde_json::json!({ "ok": true, "cleared": cleared })).into_response(),
         Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { api, formatBytes } from './api';
   import {
     ROLE,
@@ -328,6 +328,7 @@
   }
   let searchInputEl = $state<HTMLInputElement | null>(null);
   let page = $state(1);
+  let jumpPageInput = $state('');
   let viewMode = $state<'grid' | 'table'>('grid');
   let sidebarOpen = $state(false);
   let darkMode = $state(false);
@@ -451,6 +452,9 @@
   // Modals & forms
   let activeBook = $state<Book | null>(null);
   let returnSection = $state<Section>('books');
+  let returnPage = $state(1);
+  let returnFacet = $state<{ kind: string; id: string | number; label: string } | null>(null);
+  let returnScrollY = $state(0);
   let readerReturnToBook = $state<Book | null>(null);
   let activeReader = $state<{ bookId: number; format: string; title: string } | null>(null);
   let showUpload = $state(false);
@@ -708,14 +712,56 @@
   }
 
   function pushUrl(path: string) {
-    if (window.location.pathname !== path) {
+    if (window.location.pathname + window.location.search !== path) {
       window.history.pushState({}, '', path);
     }
+  }
+
+  function pageUrl(basePath: string, p: number): string {
+    return p > 1 ? `${basePath}?page=${p}` : basePath;
+  }
+
+  async function goToPage(nextPage: number) {
+    const clamped = Math.max(1, Math.min(pages, Math.floor(nextPage)));
+    if (clamped === page) return;
+    page = clamped;
+    const base = sectionPath(section, section === 'facets' ? facetKind : undefined, section === 'shelf' ? activeShelf : null);
+    pushUrl(pageUrl(base, clamped));
+    await loadCatalog();
+    scrollToTop();
+  }
+
+  function submitJumpPage(e: SubmitEvent) {
+    e.preventDefault();
+    const n = Number(jumpPageInput);
+    if (!Number.isFinite(n) || n < 1) return;
+    jumpPageInput = '';
+    void goToPage(n);
   }
 
   async function applyRouteFromLocation() {
     const raw = window.location.pathname;
     const p = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
+    const prevSection = section;
+    const qpRaw = Number(new URLSearchParams(window.location.search).get('page'));
+    const queryPage = Number.isFinite(qpRaw) && qpRaw >= 1 ? Math.floor(qpRaw) : 1;
+
+    const finishCatalogRoute = async (nextSec: Section) => {
+      section = nextSec;
+      page = queryPage;
+      if (prevSection === 'book' && returnFacet && nextSec === returnSection) {
+        activeFacet = returnFacet;
+      }
+      await loadCatalog();
+      if (prevSection === 'book' && nextSec === returnSection && page === returnPage) {
+        const y = returnScrollY;
+        void tick().then(() => {
+          requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'auto' }));
+        });
+      } else {
+        scrollToTop();
+      }
+    };
 
     if (p === '/remote/login') {
       if (!user) {
@@ -750,14 +796,14 @@
       else { profileTab = 'reading'; section = 'profile'; }
       return;
     }
-    if (p === '/hot') { section = 'hot'; await loadCatalog(); return; }
-    if (p === '/rated') { section = 'rated'; await loadCatalog(); return; }
-    if (p === '/discover') { section = 'discover'; await loadCatalog(); return; }
-    if (p === '/readbooks') { section = 'read'; await loadCatalog(); return; }
-    if (p === '/unreadbooks') { section = 'unread'; await loadCatalog(); return; }
-    if (p === '/archived') { section = 'archived'; await loadCatalog(); return; }
-    if (p === '/downloadlist') { section = 'downloads'; await loadCatalog(); return; }
-    if (p === '/table') { viewMode = 'table'; section = 'books'; await loadCatalog(); return; }
+    if (p === '/hot') { await finishCatalogRoute('hot'); return; }
+    if (p === '/rated') { await finishCatalogRoute('rated'); return; }
+    if (p === '/discover') { await finishCatalogRoute('discover'); return; }
+    if (p === '/readbooks') { await finishCatalogRoute('read'); return; }
+    if (p === '/unreadbooks') { await finishCatalogRoute('unread'); return; }
+    if (p === '/archived') { await finishCatalogRoute('archived'); return; }
+    if (p === '/downloadlist') { await finishCatalogRoute('downloads'); return; }
+    if (p === '/table') { viewMode = 'table'; await finishCatalogRoute('books'); return; }
 
     const facetRoutes: Record<string, string> = {
       '/author': 'authors',
@@ -782,8 +828,7 @@
       const found = shelves.find((s) => s.id === sid);
       if (found) {
         activeShelf = found;
-        section = 'shelf';
-        await loadCatalog();
+        await finishCatalogRoute('shelf');
         return;
       }
     }
@@ -808,18 +853,17 @@
       const bid = Number(bookMatch[1]);
       try {
         activeBook = await api.getBook(bid);
-        returnSection = 'books';
+        returnSection = prevSection !== 'book' && prevSection !== 'profile' && prevSection !== 'admin' ? prevSection : returnSection || 'books';
         section = 'book';
+        scrollToTop();
       } catch {
         notify('error', 'Book not found');
-        section = 'books';
-        await loadCatalog();
+        await finishCatalogRoute('books');
       }
       return;
     }
 
-    section = 'books';
-    await loadCatalog();
+    await finishCatalogRoute('books');
   }
 
   async function openRemoteLogin() {
@@ -897,6 +941,9 @@
   }
 
   onMount(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
     loadCatalogPrefs();
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('local') === '1') forceLocalLogin = true;
@@ -1048,6 +1095,7 @@
         section = 'profile';
         pushUrl('/stats');
       }
+      scrollToTop();
       return;
     }
     else if (next === 'admin') pushUrl(adminTabPath(adminTab));
@@ -1063,6 +1111,7 @@
     if (next === 'facets' && kind) {
       facetKind = kind;
       facetFilter = '';
+      scrollToTop();
       try {
         facets = await api.facets(kind);
       } catch (e) {
@@ -1071,6 +1120,7 @@
       return;
     }
     if (next !== 'admin' && next !== 'profile' && next !== 'book' && next !== 'about') await loadCatalog();
+    scrollToTop();
   }
 
   async function pickFacet(item: FacetItem) {
@@ -1078,6 +1128,7 @@
     section = 'books';
     page = 1;
     await loadCatalog();
+    scrollToTop();
   }
 
   async function runFtsSearch() {
@@ -1110,13 +1161,55 @@
     }, 220);
   }
 
+  function sectionPath(next: Section, kind?: string, shelf?: Shelf | null): string {
+    if (next === 'hot') return '/hot';
+    if (next === 'rated') return '/rated';
+    if (next === 'discover') return '/discover';
+    if (next === 'read') return '/readbooks';
+    if (next === 'unread') return '/unreadbooks';
+    if (next === 'archived') return '/archived';
+    if (next === 'downloads') return '/downloadlist';
+    if (next === 'admin') return adminTabPath(adminTab);
+    if (next === 'profile') return '/me';
+    if (next === 'shelf' && shelf) return `/shelf/${shelf.id}`;
+    if (next === 'facets' && kind) {
+      const urlMap: Record<string, string> = {
+        authors: '/author', publishers: '/publisher', tags: '/category',
+        series: '/series', ratings: '/ratings', formats: '/formats', languages: '/language',
+      };
+      if (urlMap[kind]) return urlMap[kind];
+    }
+    return '/';
+  }
+
+  function scrollToTop() {
+    if (typeof window === 'undefined') return;
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    void tick().then(() => {
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      requestAnimationFrame(() => {
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      });
+    });
+  }
+
   async function openBook(b: Book) {
     if (section !== 'book' && section !== 'profile' && section !== 'admin') {
       returnSection = section;
+      returnPage = page;
+      returnFacet = activeFacet;
+      returnScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
     }
     activeBook = b;
     section = 'book';
     pushUrl(`/book/${b.id}`);
+    scrollToTop();
     try {
       const full = await api.getBook(b.id);
       if (activeBook?.id === b.id) activeBook = full;
@@ -1128,12 +1221,19 @@
       const full = await api.getBook(bookId);
       if (section !== 'book' && section !== 'profile' && section !== 'admin') {
         returnSection = section;
+        returnPage = page;
+        returnFacet = activeFacet;
+        returnScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
       } else if (section === 'profile' || section === 'admin') {
         returnSection = 'books';
+        returnPage = 1;
+        returnFacet = null;
+        returnScrollY = 0;
       }
       activeBook = full;
       section = 'book';
       pushUrl(`/book/${full.id}`);
+      scrollToTop();
     } catch (e) {
       notify('error', e instanceof Error ? e.message : String(e));
     }
@@ -1193,7 +1293,22 @@
   function closeBookView() {
     activeBook = null;
     const target = returnSection === 'book' ? 'books' : returnSection;
-    void goSection(target, target === 'facets' ? facetKind : undefined, target === 'shelf' ? activeShelf ?? undefined : undefined);
+    const savedScroll = returnScrollY;
+    section = target;
+    sidebarOpen = false;
+    activeFacet = returnFacet;
+    page = Math.max(1, returnPage);
+    const base = sectionPath(target, target === 'facets' ? facetKind : undefined, target === 'shelf' ? activeShelf : null);
+    pushUrl(pageUrl(base, page));
+    if (target === 'facets' && facetKind && facets.length === 0) {
+      api.facets(facetKind).then((f) => (facets = f)).catch(() => {});
+    } else if (target !== 'facets' && target !== 'admin' && target !== 'profile') {
+      void loadCatalog().then(() => {
+        void tick().then(() => {
+          requestAnimationFrame(() => window.scrollTo({ top: savedScroll, behavior: 'auto' }));
+        });
+      });
+    }
   }
 
   async function refreshAfterChange() {
@@ -1767,7 +1882,7 @@
       </aside>
 
       <!-- Main Content -->
-      <main class="flex-1 min-w-0 p-4 sm:p-6">
+      <main class="flex-1 min-w-0 p-4 sm:p-6" style="overflow-anchor: none;">
         {#if section === 'admin' && isAdmin}
           <AdminPanel
             initialTab={adminTab}
@@ -2291,10 +2406,37 @@
 
           <!-- Pagination -->
           {#if pages > 1}
-            <div class="flex items-center justify-center gap-2 mt-6">
-              <button disabled={page <= 1} onclick={() => { page -= 1; loadCatalog(); }} class="eink-page-btn px-3.5 py-2 text-sm rounded-xl border border-[#d3c6b2] dark:border-[#463d33] bg-[#fffdf9] dark:bg-[#1f1c19] disabled:opacity-40">&laquo;</button>
-              <span class="px-3 py-1.5 text-sm text-[#6c6255] dark:text-[#a69c8e] font-editorial">Page {page} / {pages}</span>
-              <button disabled={page >= pages} onclick={() => { page += 1; loadCatalog(); }} class="eink-page-btn px-3.5 py-2 text-sm rounded-xl border border-[#d3c6b2] dark:border-[#463d33] bg-[#fffdf9] dark:bg-[#1f1c19] disabled:opacity-40">&raquo;</button>
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-6">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onclick={() => goToPage(page - 1)}
+                aria-label={tr('Previous page')}
+                class="eink-page-btn w-10 h-9 inline-flex items-center justify-center text-sm rounded-xl border border-[#d3c6b2] dark:border-[#463d33] bg-[#fffdf9] dark:bg-[#1f1c19] disabled:opacity-40"
+              >&laquo;</button>
+              <span class="min-w-[8rem] text-center tabular-nums px-3 py-1.5 text-sm text-[#6c6255] dark:text-[#a69c8e] font-editorial">{tr('Page')} {page} / {pages}</span>
+              <button
+                type="button"
+                disabled={page >= pages}
+                onclick={() => goToPage(page + 1)}
+                aria-label={tr('Next page')}
+                class="eink-page-btn w-10 h-9 inline-flex items-center justify-center text-sm rounded-xl border border-[#d3c6b2] dark:border-[#463d33] bg-[#fffdf9] dark:bg-[#1f1c19] disabled:opacity-40"
+              >&raquo;</button>
+              <form onsubmit={submitJumpPage} class="inline-flex items-center gap-1.5 ms-1">
+                <input
+                  type="number"
+                  min="1"
+                  max={pages}
+                  bind:value={jumpPageInput}
+                  placeholder={tr('Go to page')}
+                  aria-label={tr('Go to page')}
+                  class="sr-input w-20 h-9 px-2.5 text-xs text-center tabular-nums"
+                />
+                <button
+                  type="submit"
+                  class="sr-btn-secondary h-9 px-3 text-xs font-semibold rounded-xl shrink-0"
+                >{tr('Go')}</button>
+              </form>
             </div>
           {/if}
         {/if}
@@ -2341,6 +2483,7 @@
         activeBook = backBook;
         section = 'book';
         pushUrl(`/book/${backBook.id}`);
+        scrollToTop();
       } else if (section === 'books' || section === 'hot' || section === 'rated' || section === 'discover' || section === 'read' || section === 'unread' || section === 'archived' || section === 'downloads') {
         pushUrl(section === 'books' ? '/' : `/${section === 'read' ? 'readbooks' : section === 'unread' ? 'unreadbooks' : section === 'downloads' ? 'downloadlist' : section}`);
       } else if (section === 'shelf' && activeShelf) {

@@ -83,9 +83,10 @@ pub fn build_router(state: AppState) -> Router {
         .fallback(spa::spa_fallback)
         .layer(middleware::from_fn(spa::spa_page_middleware))
         .layer(middleware::from_fn_with_state(rl_state.clone(), csrf_mw::csrf_middleware))
-        .layer(middleware::from_fn_with_state(rl_state, rate_limit_middleware))
+        .layer(middleware::from_fn_with_state(rl_state.clone(), rate_limit_middleware))
         .layer(middleware::from_fn(perf_mw::compression_and_cache_middleware))
-        .layer(middleware::from_fn(security_headers))
+        .layer(middleware::from_fn_with_state(rl_state, security_headers))
+        .layer(axum::extract::DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -120,48 +121,86 @@ fn rewrite_script_name(mut req: Request) -> Request {
     req
 }
 
-/// Sliding-window rate limiter for auth, OPDS, and Kobo endpoints when `config_ratelimiter` is enabled.
+/// Sliding-window rate limiter & IP ban enforcement for auth, OPDS, Kobo, and KOSync endpoints.
 async fn rate_limit_middleware(
     axum::extract::State(state): axum::extract::State<AppState>,
     req: Request,
     next: Next,
 ) -> Response {
-    let enabled = state.config.read().config_ratelimiter;
-    if enabled {
-        let path = req.uri().path();
-        let limit = if path == "/login" || path == "/api/v1/login" {
-            Some(20)
-        } else if path.starts_with("/opds") || path.starts_with("/kobo/") {
-            Some(120)
-        } else {
-            None
-        };
-        if let Some(max_per_min) = limit {
-            let client = req
-                .headers()
-                .get("x-forwarded-for")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.split(',').next())
-                .map(|s| s.trim().to_string())
-                .or_else(|| {
-                    req.extensions()
-                        .get::<axum::extract::ConnectInfo<SocketAddr>>()
-                        .map(|axum::extract::ConnectInfo(a)| a.ip().to_string())
-                })
-                .unwrap_or_else(|| "unknown".into());
-            let bucket = format!("{client}:{}", path.split('/').nth(1).unwrap_or(""));
-            if !rate_limit::check_rate_limit(&bucket, max_per_min) {
-                let mut resp = (StatusCode::TOO_MANY_REQUESTS, "Rate limit exceeded").into_response();
-                resp.headers_mut()
-                    .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+    let path = req.uri().path();
+    let is_auth_or_sync = path == "/login"
+        || path == "/api/v1/login"
+        || path == "/register"
+        || path == "/api/v1/register"
+        || path == "/remote/login"
+        || path == "/ajax/verify_remote_login"
+        || path.starts_with("/opds")
+        || path.starts_with("/kobo/")
+        || path.starts_with("/kosync");
+
+    if is_auth_or_sync {
+        let peer = req
+            .extensions()
+            .get::<axum::extract::ConnectInfo<SocketAddr>>()
+            .map(|axum::extract::ConnectInfo(a)| *a);
+        let client = auth::resolve_client_ip(&state, req.headers(), peer);
+
+        let ban_cfg = state.app_db.ipban_config();
+        if ban_cfg.enabled && !auth::ip_is_whitelisted(&client, &ban_cfg.whitelist) {
+            let now_ts = chrono::Utc::now().timestamp();
+            if let Some(rem) = state.app_db.ipban_check_banned(&client, now_ts) {
+                let msg = format!(
+                    "IP temporarily banned. Try again in {}.",
+                    auth::format_ban_remaining(rem)
+                );
+                let mut resp = if path.starts_with("/api/") {
+                    auth::json_error(StatusCode::FORBIDDEN, msg)
+                } else {
+                    (StatusCode::FORBIDDEN, msg).into_response()
+                };
+                if let Ok(v) = HeaderValue::from_str(&rem.to_string()) {
+                    resp.headers_mut().insert(header::RETRY_AFTER, v);
+                }
                 return resp;
+            }
+        }
+
+        let enabled = state.config.read().config_ratelimiter;
+        if enabled {
+            let limit = if path == "/login" || path == "/api/v1/login" {
+                Some(20)
+            } else if path == "/register"
+                || path == "/api/v1/register"
+                || path == "/remote/login"
+                || path == "/ajax/verify_remote_login"
+            {
+                Some(10)
+            } else if path.starts_with("/opds") || path.starts_with("/kobo/") {
+                Some(120)
+            } else {
+                None
+            };
+            if let Some(max_per_min) = limit {
+                let bucket = format!("{client}:{}", path.split('/').nth(1).unwrap_or(""));
+                if !rate_limit::check_rate_limit(&bucket, max_per_min) {
+                    let mut resp =
+                        (StatusCode::TOO_MANY_REQUESTS, "Rate limit exceeded").into_response();
+                    resp.headers_mut()
+                        .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+                    return resp;
+                }
             }
         }
     }
     next.run(req).await
 }
 
-async fn security_headers(req: Request, next: Next) -> Response {
+async fn security_headers(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let is_https = auth::is_https_request(&state, req.headers());
     let mut resp = next.run(req).await;
     let headers = resp.headers_mut();
     headers.insert(
@@ -170,14 +209,42 @@ async fn security_headers(req: Request, next: Next) -> Response {
     );
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
     headers.insert(
-        "x-xss-protection",
-        HeaderValue::from_static("1; mode=block"),
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
     );
     headers.insert(
-        header::STRICT_TRANSPORT_SECURITY,
-        HeaderValue::from_static("max-age=31536000"),
+        "permissions-policy",
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
     );
+    if is_https {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000"),
+        );
+    }
     resp
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut sig) => {
+                sig.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+    tracing::info!("Shutdown signal received — stopping ShelfRS gracefully");
 }
 
 pub async fn serve(state: AppState, addr: SocketAddr) -> shelf_core::CwResult<()> {
@@ -193,6 +260,7 @@ pub async fn serve(state: AppState, addr: SocketAddr) -> shelf_core::CwResult<()
         listener,
         axum::ServiceExt::<Request>::into_make_service_with_connect_info::<SocketAddr>(app),
     )
+    .with_graceful_shutdown(shutdown_signal())
     .await
     .map_err(|e| shelf_core::CwError::Internal(format!("Server error: {e}")))?;
     Ok(())
@@ -230,8 +298,14 @@ pub async fn serve_tls(
         .map_err(|e| shelf_core::CwError::Internal(format!("Bind failed on {addr}: {e}")))?;
     tracing::info!("Calibre-Web Rust server listening on https://{addr}");
 
+    let shutdown = shutdown_signal();
+    tokio::pin!(shutdown);
     loop {
-        let Ok((stream, peer)) = listener.accept().await else {
+        let accepted = tokio::select! {
+            _ = &mut shutdown => break,
+            res = listener.accept() => res,
+        };
+        let Ok((stream, peer)) = accepted else {
             continue;
         };
         let acceptor = acceptor.clone();
@@ -257,4 +331,5 @@ pub async fn serve_tls(
                 .await;
         });
     }
+    Ok(())
 }

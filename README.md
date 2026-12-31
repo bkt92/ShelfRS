@@ -3,7 +3,7 @@
 **Enhanced Ebook Management With Calibre Database in Rust**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-9a3412.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.0-b45309.svg)](https://github.com/bkt92/ShelfRS/releases)
+[![Version](https://img.shields.io/badge/version-1.0.1-b45309.svg)](https://github.com/bkt92/ShelfRS/releases)
 [![GitHub Pages](https://img.shields.io/badge/docs-GitHub%20Pages-7c2d12.svg)](https://bkt92.github.io/ShelfRS/)
 [![Built with Rust & Svelte 5](https://img.shields.io/badge/stack-Rust%20%2B%20Svelte%205-2c261f.svg)](#architecture)
 
@@ -84,12 +84,12 @@ ShelfRS/
 
 ### Option 1: Prebuilt Release Binary (Recommended)
 
-Download the latest archive from **[GitHub Releases](https://github.com/bkt92/ShelfRS/releases)** (for example `shelfrs-v1.0.0-x86_64-unknown-linux-gnu.tar.gz`):
+Download the latest archive from **[GitHub Releases](https://github.com/bkt92/ShelfRS/releases)** (for example `shelfrs-v1.0.1-x86_64-unknown-linux-gnu.tar.gz`):
 
 ```bash
 # 1. Extract release archive
 mkdir -p /opt/shelfrs && cd /opt/shelfrs
-tar -xzf shelfrs-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf shelfrs-v1.0.1-x86_64-unknown-linux-gnu.tar.gz
 chmod +x shelfrs metadata_plugins/*/plugin
 
 # 2. Run ShelfRS pointing at your Calibre library folder
@@ -247,10 +247,24 @@ server {
 
 ---
 
+## Production Hardening Checklist
+
+- **Docker Compose**: Run with the bundled [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml) (non-root user, `/health` healthcheck, bound to `127.0.0.1:8083`).
+- **Firewall the backend port**: When running behind Caddy, Nginx, Traefik, or Cloudflare Tunnel, block direct external access to port `8083` so clients cannot bypass the proxy or spoof `X-Forwarded-For` / `CF-Connecting-IP`.
+- **Set `Public URL`**: Configure **Admin → Server & Binaries → Public URL** (`https://books.example.com`) so OPDS, Kobo, KOReader/Readest Sync, and OAuth/Gmail callbacks always emit the public HTTPS origin.
+- **Enable IP Ban & Cloudflare Trust**: Verify **Admin → Security & Auth → IP Ban** displays your real client IP. Add your proxy IPs/CIDRs (and click **+ Add Cloudflare IP Ranges** if behind Cloudflare).
+- **Persist `SECRET_KEY` and `.key`**: Keep `data/.key` backed up alongside `app.db`, or set a stable `SECRET_KEY` environment variable.
+- **Change default password immediately**: Replace the default `admin` / `admin123` account password on first launch (ShelfRS logs a warning and displays an Admin Overview banner until changed).
+
+---
+
 ## Backups & Upgrades
 
 Back up these files/directories:
-- `data/app.db` (plus `-wal` / `-shm` if backed up live, or stop the service first)
+- `data/app.db` — for safe **online backup** while running in WAL mode:
+  ```bash
+  sqlite3 data/app.db "VACUUM INTO '/backups/app-$(date +%F).db';"
+  ```
 - `data/.key` (**critical**: decrypts saved SMTP, OIDC, LDAP, and metadata API keys)
 - `reader_assets/` (uploaded custom fonts, backgrounds, dictionaries, cover cache, FTS index)
 - Your Calibre library directory (`metadata.db` + book folders)

@@ -277,6 +277,7 @@ export interface AdminOverview {
   users: User[];
   config: SafeConfig;
   tasks_count: number;
+  default_admin_password?: boolean;
 }
 
 export interface Toast {

@@ -141,6 +141,7 @@ async fn login_form(State(state): State<AppState>, Query(q): Query<PageQuery>) -
 async fn login_submit(
     State(state): State<AppState>,
     headers: HeaderMap,
+    ci: crate::auth::MaybeConnectInfo,
     Form(form): Form<HashMap<String, String>>,
 ) -> Response {
     let username = form.get("username").map(|s| s.trim()).unwrap_or("");
@@ -154,6 +155,19 @@ async fn login_submit(
     let target = safe_redirect_target(&host_url, next_raw, "/").to_string();
 
     let cfg = state.config.read().clone();
+    let client_ip = crate::auth::resolve_client_ip(&state, &headers, ci.0);
+    let now_ts = chrono::Utc::now().timestamp();
+    let ban_cfg = state.app_db.ipban_config();
+    let whitelisted = crate::auth::ip_is_whitelisted(&client_ip, &ban_cfg.whitelist);
+    if ban_cfg.enabled && !whitelisted {
+        if let Some(rem) = state.app_db.ipban_check_banned(&client_ip, now_ts) {
+            let msg = format!(
+                "Your IP ({client_ip}) is temporarily banned. Try again in {}.",
+                crate::auth::format_ban_remaining(rem)
+            );
+            return (StatusCode::FORBIDDEN, Html(render_login_page(&cfg, &target, Some(&msg)))).into_response();
+        }
+    }
     // Handle Forgot Password submission via SMTP
     if form.get("forgot").map(|s| s == "forgot").unwrap_or(false) {
         if let Ok(Some(u)) = state.app_db.find_user_by_name(username) {
@@ -243,12 +257,30 @@ async fn login_submit(
                 }
             }
         } else {
+            if ban_cfg.enabled && !whitelisted {
+                if let Some(until) = state.app_db.ipban_record_failure(&client_ip, username, &ban_cfg, now_ts) {
+                    let msg = format!(
+                        "Too many failed login attempts. IP banned for {}.",
+                        crate::auth::format_ban_remaining((until - now_ts).max(1))
+                    );
+                    return (StatusCode::FORBIDDEN, Html(render_login_page(&cfg, &target, Some(&msg)))).into_response();
+                }
+            }
             return (StatusCode::UNAUTHORIZED, Html(render_login_page(&cfg, &target, Some("Wrong Username or Password")))).into_response();
         }
     } else {
         match state.app_db.find_user_by_name(username) {
             Ok(Some(u)) if !u.is_anonymous() && verify_password(password, &u.password) => u,
             _ => {
+                if ban_cfg.enabled && !whitelisted {
+                    if let Some(until) = state.app_db.ipban_record_failure(&client_ip, username, &ban_cfg, now_ts) {
+                        let msg = format!(
+                            "Too many failed login attempts. IP banned for {}.",
+                            crate::auth::format_ban_remaining((until - now_ts).max(1))
+                        );
+                        return (StatusCode::FORBIDDEN, Html(render_login_page(&cfg, &target, Some(&msg)))).into_response();
+                    }
+                }
                 return (
                     StatusCode::UNAUTHORIZED,
                     Html(render_login_page(
@@ -261,8 +293,9 @@ async fn login_submit(
             }
         }
     };
+    state.app_db.ipban_record_success(&client_ip, now_ts);
 
-    let cookie = match set_session_cookie(&state, user.id) {
+    let cookie = match set_session_cookie(&state, &headers, user.id) {
         Ok(c) => c,
         Err(r) => return r,
     };
@@ -281,7 +314,7 @@ async fn logout_html(State(state): State<AppState>, headers: HeaderMap) -> Respo
     }
     let mut resp = Redirect::to("/login").into_response();
     resp.headers_mut()
-        .append(header::SET_COOKIE, clear_session_cookie(&state));
+        .append(header::SET_COOKIE, clear_session_cookie(&state, &headers));
     resp
 }
 
@@ -739,6 +772,7 @@ async fn verify_token_submit(
 
 async fn ajax_verify_token(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Form(form): Form<HashMap<String, String>>,
 ) -> Response {
     if !state.config.read().config_remote_login {
@@ -759,7 +793,7 @@ async fn ajax_verify_token(
         return Json(serde_json::json!({ "status": "error", "message": "Invalid token user" })).into_response();
     };
     let _ = state.app_db.delete_remote_auth_token(token);
-    let cookie = match set_session_cookie(&state, user_id) {
+    let cookie = match set_session_cookie(&state, &headers, user_id) {
         Ok(c) => c,
         Err(r) => return r,
     };

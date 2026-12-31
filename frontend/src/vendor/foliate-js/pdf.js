@@ -887,15 +887,17 @@ const replay = function* ({ fnArray, argsArray }, baseTransform) {
                 state = stack.pop() ?? state
                 break
             case OPS.transform:
-                state.ctm = multiply(state.ctm, args)
+                if (Array.isArray(args)) state.ctm = multiply(state.ctm, args)
                 break
             case OPS.paintFormXObjectBegin:
                 save()
-                if (args[0]) state.ctm = multiply(state.ctm, args[0])
+                if (Array.isArray(args[0])) state.ctm = multiply(state.ctm, args[0])
                 break
             case OPS.beginAnnotation:
                 save()
-                state.ctm = multiply(multiply(baseTransform, args[2]), args[3])
+                if (Array.isArray(args[2]) && Array.isArray(args[3])) {
+                    state.ctm = multiply(multiply(baseTransform, args[2]), args[3])
+                }
                 break
             default:
                 yield [fnArray[i], args, state]
@@ -936,7 +938,8 @@ const getGlyphs = (operatorList, commonObjs) => {
                 state.matrix = state.lineMatrix = IDENTITY
                 break
             case OPS.setTextMatrix:
-                state.matrix = state.lineMatrix = args[0]
+                // pdf.js 4.x passes [a, b, c, d, e, f]; pdf.js 5.x wraps it as [[a, b, c, d, e, f]].
+                state.matrix = state.lineMatrix = Array.isArray(args[0]) ? args[0] : args
                 break
             case OPS.setLeadingMoveText:
                 state.leading = -args[1]

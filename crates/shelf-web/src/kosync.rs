@@ -85,7 +85,11 @@ fn extract_auth(headers: &HeaderMap) -> Option<(String, String)> {
     }
 }
 
-fn authorize(state: &AppState, headers: &HeaderMap) -> Option<(String, String)> {
+fn authorize(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Option<std::net::SocketAddr>,
+) -> Option<(String, String)> {
     if !state.app_db.kosync_enabled() {
         return None;
     }
@@ -97,15 +101,27 @@ fn authorize(state: &AppState, headers: &HeaderMap) -> Option<(String, String)> 
         );
         return None;
     };
+    let client_ip = crate::auth::resolve_client_ip(state, headers, peer);
+    let now_ts = chrono::Utc::now().timestamp();
+    let ban_cfg = state.app_db.ipban_config();
+    let whitelisted = crate::auth::ip_is_whitelisted(&client_ip, &ban_cfg.whitelist);
+    if ban_cfg.enabled && !whitelisted && state.app_db.ipban_check_banned(&client_ip, now_ts).is_some() {
+        return None;
+    }
     if state.app_db.kosync_authorize_key(&user, &key, None) {
+        state.app_db.ipban_record_success(&client_ip, now_ts);
         Some((user, key))
     } else {
         tracing::warn!(
             user = %user,
+            ip = %client_ip,
             key_len = key.len(),
             has_upper = key.bytes().any(|b| b.is_ascii_uppercase()),
             "kosync auth rejected: key did not match account or device password"
         );
+        if ban_cfg.enabled && !whitelisted {
+            let _ = state.app_db.ipban_record_failure(&client_ip, &user, &ban_cfg, now_ts);
+        }
         None
     }
 }
@@ -163,11 +179,15 @@ async fn create_user(
     }
 }
 
-async fn auth_user(State(state): State<AppState>, headers: HeaderMap) -> Response {
+async fn auth_user(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+) -> Response {
     if let Some(r) = check_enabled(&state) {
         return r;
     }
-    if authorize(&state, &headers).is_some() {
+    if authorize(&state, &headers, ci.0).is_some() {
         Json(serde_json::json!({ "authorized": "OK" })).into_response()
     } else {
         kosync_error(StatusCode::UNAUTHORIZED, 2001, "Unauthorized")
@@ -221,6 +241,7 @@ struct ProgressBody {
 async fn update_progress(
     State(state): State<AppState>,
     headers: HeaderMap,
+    ci: MaybeConnectInfo,
     Json(body): Json<ProgressBody>,
 ) -> Response {
     if let Some(r) = check_enabled(&state) {
@@ -229,16 +250,25 @@ async fn update_progress(
     let Some((user, key)) = extract_auth(&headers) else {
         return kosync_error(StatusCode::UNAUTHORIZED, 2001, "Unauthorized");
     };
+    let client_ip = crate::auth::resolve_client_ip(&state, &headers, ci.0);
+    let now_ts = chrono::Utc::now().timestamp();
+    let ban_cfg = state.app_db.ipban_config();
+    let whitelisted = crate::auth::ip_is_whitelisted(&client_ip, &ban_cfg.whitelist);
     if !state.app_db.kosync_authorize_key(&user, &key, body.device.as_deref()) {
         tracing::warn!(
             user = %user,
+            ip = %client_ip,
             device = ?body.device,
             key_len = key.len(),
             has_upper = key.bytes().any(|b| b.is_ascii_uppercase()),
             "kosync progress update rejected: key did not match account or device password"
         );
+        if ban_cfg.enabled && !whitelisted {
+            let _ = state.app_db.ipban_record_failure(&client_ip, &user, &ban_cfg, now_ts);
+        }
         return kosync_error(StatusCode::UNAUTHORIZED, 2001, "Unauthorized");
     }
+    state.app_db.ipban_record_success(&client_ip, now_ts);
     let doc = body.document.as_deref().unwrap_or("");
     if !is_valid_key_field(doc) {
         return kosync_error(
@@ -289,12 +319,13 @@ async fn update_progress(
 async fn get_progress(
     State(state): State<AppState>,
     headers: HeaderMap,
+    ci: MaybeConnectInfo,
     Path(doc): Path<String>,
 ) -> Response {
     if let Some(r) = check_enabled(&state) {
         return r;
     }
-    let Some((user, _)) = authorize(&state, &headers) else {
+    let Some((user, _)) = authorize(&state, &headers, ci.0) else {
         return kosync_error(StatusCode::UNAUTHORIZED, 2001, "Unauthorized");
     };
     if !is_valid_key_field(&doc) {

@@ -1,0 +1,23 @@
+services:
+  shelfrs:
+    build: .
+    container_name: shelfrs
+    restart: unless-stopped
+    ports:
+      # Bind to localhost behind Caddy/Nginx/Traefik in production:
+      - "127.0.0.1:8083:8083"
+    environment:
+      # Optional: set a strong persistent secret key (recommended for production)
+      # Generate with: openssl rand -hex 32
+      # SECRET_KEY: "change-me-to-a-64-char-hex-string"
+      RUST_LOG: "info"
+    volumes:
+      # Persists app.db, Fernet key (.key), cached covers, fonts, and dictionaries
+      - ./data:/data
+      # Mount your existing Calibre library directory (containing metadata.db)
+      - /path/to/calibre-library:/library
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

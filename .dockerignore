@@ -1,0 +1,13 @@
+.git
+.github
+target
+frontend/node_modules
+frontend/dist
+data
+library
+*.db
+*.db-shm
+*.db-wal
+*.key
+*.log
+.env

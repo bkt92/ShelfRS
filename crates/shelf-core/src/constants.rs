@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-pub const STABLE_VERSION: &str = "1.0.0";
+pub const STABLE_VERSION: &str = "1.0.1";
 pub const DEFAULT_SETTINGS_FILE: &str = "app.db";
 pub const DEFAULT_GDRIVE_FILE: &str = "gdrive.db";
 pub const DEFAULT_MAIL_SERVER: &str = "mail.example.org";

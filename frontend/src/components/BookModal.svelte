@@ -673,33 +673,25 @@
   }
 </script>
 
-<div class="space-y-5">
+<div class="space-y-5" style="overflow-anchor: none;">
   <!-- Top Page Header (matches Admin & Profile pages) -->
   <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b sr-border">
-    <div class="flex items-center gap-3 min-w-0">
-      <button
-        type="button"
-        onclick={onClose}
-        class="sr-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-xl shrink-0"
-      >
-        ← {tr('Back to Library')}
-      </button>
-      <div class="min-w-0 hidden sm:block">
-        <div class="font-editorial text-lg font-bold truncate">{editing ? 'Edit Metadata' : book.title}</div>
-        {#if !editing}
-          <div class="text-xs sr-muted truncate">{book.authors.map((a) => a.name).join(', ') || tr('Unknown Author')}</div>
-        {/if}
-      </div>
-    </div>
+    <button
+      type="button"
+      onclick={onClose}
+      class="sr-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-xl shrink-0"
+    >
+      ← {tr('Back to Library')}
+    </button>
     <div class="flex items-center gap-2 shrink-0">
       {#if canEdit}
         <button type="button" onclick={() => (showMetaModal = true)} class="sr-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl sr-accent-text">
-          <Icons name="search" class="w-3.5 h-3.5" /> Fetch Metadata
+          <Icons name="search" class="w-3.5 h-3.5" /> {tr('Fetch Metadata')}
         </button>
       {/if}
       {#if canEdit && !editing}
         <button type="button" onclick={openEdit} class="sr-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl">
-          <Icons name="edit" class="w-3.5 h-3.5" /> Edit
+          <Icons name="edit" class="w-3.5 h-3.5" /> {tr('Edit')}
         </button>
       {:else if editing}
         <button type="button" onclick={() => (editing = false)} class="sr-btn-secondary px-3 py-2 text-xs font-semibold rounded-xl">

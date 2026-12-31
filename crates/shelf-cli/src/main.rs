@@ -103,6 +103,14 @@ async fn main() -> anyhow::Result<()> {
 
     let app_db = AppDb::open(&settings_path)?;
     app_db.ensure_default_users_with(|| hash_password(constants::DEFAULT_PASSWORD))?;
+    if let Ok(Some(admin)) = app_db.find_user_by_name("admin") {
+        if shelf_auth::verify_password(constants::DEFAULT_PASSWORD, &admin.password) {
+            tracing::warn!(
+                "SECURITY WARNING: The 'admin' account is still using the default password ('{}'). Change it immediately before exposing ShelfRS to a network!",
+                constants::DEFAULT_PASSWORD
+            );
+        }
+    }
 
     let fernet = Fernet::load_or_create_key_file(&key_dir)?;
     let mut config = app_db.load_config()?;

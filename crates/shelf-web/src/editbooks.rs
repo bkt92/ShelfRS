@@ -22,7 +22,10 @@ use crate::templates::render_theme_layout;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/upload", post(upload_book))
+        .route(
+            "/upload",
+            post(upload_book).layer(axum::extract::DefaultBodyLimit::max(512 * 1024 * 1024)),
+        )
         .route("/admin/book/{book_id}", get(edit_book_form).post(edit_book_submit))
         .route("/admin/book/convert/{book_id}", post(convert_book))
         .route("/admin/book/uploadcover/{book_id}", post(upload_cover))

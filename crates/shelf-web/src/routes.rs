@@ -1,6 +1,6 @@
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -9,8 +9,8 @@ use shelf_auth::verify_password;
 use shelf_core::{constants, Pagination};
 
 use crate::auth::{
-    clear_session_cookie, current_user, extract_cookie, json_error, require_api_user,
-    set_session_cookie, MaybeConnectInfo,
+    clear_session_cookie, current_user, extract_cookie, format_ban_remaining, ip_is_whitelisted,
+    json_error, require_api_user, resolve_client_ip, set_session_cookie, MaybeConnectInfo,
 };
 use crate::state::AppState;
 
@@ -53,17 +53,63 @@ pub struct LoginRequest {
     pub password: String,
 }
 
-pub async fn login(State(state): State<AppState>, Json(body): Json<LoginRequest>) -> Response {
+pub async fn login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ci: MaybeConnectInfo,
+    Json(body): Json<LoginRequest>,
+) -> Response {
+    let client_ip = resolve_client_ip(&state, &headers, peer(ci));
+    let now_ts = chrono::Utc::now().timestamp();
+    let ban_cfg = state.app_db.ipban_config();
+    let whitelisted = ip_is_whitelisted(&client_ip, &ban_cfg.whitelist);
+    if ban_cfg.enabled && !whitelisted {
+        if let Some(rem) = state.app_db.ipban_check_banned(&client_ip, now_ts) {
+            let mut resp = json_error(
+                StatusCode::FORBIDDEN,
+                format!("Your IP ({client_ip}) is temporarily banned. Try again in {}.", format_ban_remaining(rem)),
+            );
+            if let Ok(v) = HeaderValue::from_str(&rem.to_string()) {
+                resp.headers_mut().insert(header::RETRY_AFTER, v);
+            }
+            return resp;
+        }
+    }
+
     let user = match state.app_db.find_user_by_name(&body.username) {
         Ok(Some(u)) if !u.is_anonymous() => u,
-        _ => return json_error(StatusCode::UNAUTHORIZED, "Invalid username or password"),
+        _ => {
+            if ban_cfg.enabled && !whitelisted {
+                if let Some(until) = state.app_db.ipban_record_failure(&client_ip, &body.username, &ban_cfg, now_ts) {
+                    tracing::warn!("IP banned after failed logins: {} (user={})", client_ip, body.username);
+                    let rem = (until - now_ts).max(1);
+                    return json_error(
+                        StatusCode::FORBIDDEN,
+                        format!("Too many failed login attempts. IP banned for {}.", format_ban_remaining(rem)),
+                    );
+                }
+            }
+            return json_error(StatusCode::UNAUTHORIZED, "Invalid username or password");
+        }
     };
 
     if !verify_password(&body.password, &user.password) {
+        if ban_cfg.enabled && !whitelisted {
+            if let Some(until) = state.app_db.ipban_record_failure(&client_ip, &body.username, &ban_cfg, now_ts) {
+                tracing::warn!("IP banned after failed logins: {} (user={})", client_ip, body.username);
+                let rem = (until - now_ts).max(1);
+                return json_error(
+                    StatusCode::FORBIDDEN,
+                    format!("Too many failed login attempts. IP banned for {}.", format_ban_remaining(rem)),
+                );
+            }
+        }
         return json_error(StatusCode::UNAUTHORIZED, "Invalid username or password");
     }
 
-    let cookie = match set_session_cookie(&state, user.id) {
+    state.app_db.ipban_record_success(&client_ip, now_ts);
+
+    let cookie = match set_session_cookie(&state, &headers, user.id) {
         Ok(c) => c,
         Err(r) => return r,
     };
@@ -82,7 +128,7 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
     }
     let mut resp = Json(serde_json::json!({ "ok": true })).into_response();
     resp.headers_mut()
-        .append(header::SET_COOKIE, clear_session_cookie(&state));
+        .append(header::SET_COOKIE, clear_session_cookie(&state, &headers));
     resp
 }
 

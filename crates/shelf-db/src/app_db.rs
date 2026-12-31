@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use chrono::{Duration, Utc};
+use serde::{Deserialize, Serialize};
 use shelf_core::{constants, AppConfig, CwError, CwResult};
 
 use crate::models::{RemoteAuthToken, Shelf, User};
@@ -286,6 +287,16 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE TABLE IF NOT EXISTS cw_rs_settings (
     key VARCHAR PRIMARY KEY,
     value VARCHAR NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cw_rs_ip_bans (
+    ip TEXT PRIMARY KEY,
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    first_failed_at INTEGER NOT NULL DEFAULT 0,
+    last_failed_at INTEGER NOT NULL DEFAULT 0,
+    last_username TEXT NOT NULL DEFAULT '',
+    banned_until INTEGER NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS cw_rs_annotations (
@@ -855,6 +866,14 @@ impl AppDb {
             &[SqlValue::Integer(user_id), SqlValue::Text(session_key.to_string())],
         )?;
         Ok(())
+    }
+
+    pub fn delete_other_user_sessions(&self, user_id: i64, keep_session_key: &str) -> CwResult<usize> {
+        let n = self.conn.execute(
+            "DELETE FROM user_session WHERE user_id = ? AND session_key != ?",
+            &[SqlValue::Integer(user_id), SqlValue::Text(keep_session_key.to_string())],
+        )?;
+        Ok(n.max(0) as usize)
     }
 
     pub fn record_download(&self, book_id: i64, user_id: i64) -> CwResult<()> {
@@ -2464,6 +2483,256 @@ impl AppDb {
         Ok(norm)
     }
 
+    // ---------- IP Ban (failed-login protection, auto-unban) ----------
+
+    pub fn ipban_config(&self) -> IpBanConfig {
+        let get = |k: &str| self.get_extra_setting(k).ok().flatten();
+        let enabled = get("ipban_enabled").map(|v| v != "0").unwrap_or(true);
+        let max_attempts = get("ipban_max_attempts")
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(5)
+            .clamp(1, 100);
+        let duration_hours = get("ipban_duration_hours")
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(24)
+            .clamp(1, 720);
+        let window_minutes = get("ipban_window_minutes")
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(30)
+            .clamp(1, 1440);
+        let trust_cloudflare = get("ipban_trust_cloudflare").map(|v| v == "1").unwrap_or(false);
+        let whitelist = get("ipban_whitelist").unwrap_or_default();
+        IpBanConfig {
+            enabled,
+            max_attempts,
+            duration_hours,
+            window_minutes,
+            trust_cloudflare,
+            whitelist,
+        }
+    }
+
+    pub fn set_ipban_config(&self, cfg: &IpBanConfig) -> CwResult<IpBanConfig> {
+        let norm = IpBanConfig {
+            enabled: cfg.enabled,
+            max_attempts: cfg.max_attempts.clamp(1, 100),
+            duration_hours: cfg.duration_hours.clamp(1, 720),
+            window_minutes: cfg.window_minutes.clamp(1, 1440),
+            trust_cloudflare: cfg.trust_cloudflare,
+            whitelist: cfg.whitelist.trim().to_string(),
+        };
+        self.set_extra_setting("ipban_enabled", if norm.enabled { "1" } else { "0" })?;
+        self.set_extra_setting("ipban_max_attempts", &norm.max_attempts.to_string())?;
+        self.set_extra_setting("ipban_duration_hours", &norm.duration_hours.to_string())?;
+        self.set_extra_setting("ipban_window_minutes", &norm.window_minutes.to_string())?;
+        self.set_extra_setting("ipban_trust_cloudflare", if norm.trust_cloudflare { "1" } else { "0" })?;
+        self.set_extra_setting("ipban_whitelist", &norm.whitelist)?;
+        Ok(norm)
+    }
+
+    /// Returns `Some(remaining_seconds)` if `ip` is currently banned.
+    /// Automatically deletes expired bans so they self-release after the configured duration.
+    pub fn ipban_check_banned(&self, ip: &str, now_ts: i64) -> Option<i64> {
+        let ip = ip.trim();
+        if ip.is_empty() || ip == "unknown" {
+            return None;
+        }
+        let row = self
+            .conn
+            .query_one(
+                "SELECT banned_until FROM cw_rs_ip_bans WHERE ip = ? LIMIT 1",
+                &[SqlValue::Text(ip.to_string())],
+            )
+            .ok()??;
+        let banned_until = row[0].as_i64().unwrap_or(0);
+        if banned_until > now_ts {
+            Some(banned_until - now_ts)
+        } else if banned_until > 0 {
+            // Ban expired: auto-unban cleanly.
+            let _ = self.conn.execute(
+                "DELETE FROM cw_rs_ip_bans WHERE ip = ?",
+                &[SqlValue::Text(ip.to_string())],
+            );
+            None
+        } else {
+            None
+        }
+    }
+
+    /// Records a failed login attempt for `ip`. Returns `Some(banned_until)` if the IP is now banned.
+    pub fn ipban_record_failure(
+        &self,
+        ip: &str,
+        username: &str,
+        cfg: &IpBanConfig,
+        now_ts: i64,
+    ) -> Option<i64> {
+        let ip = ip.trim();
+        if !cfg.enabled || ip.is_empty() || ip == "unknown" {
+            return None;
+        }
+        let window_secs = cfg.window_minutes.max(1) * 60;
+        let existing = self
+            .conn
+            .query_one(
+                "SELECT failed_attempts, first_failed_at, banned_until FROM cw_rs_ip_bans WHERE ip = ? LIMIT 1",
+                &[SqlValue::Text(ip.to_string())],
+            )
+            .ok()
+            .flatten();
+
+        let (attempts, first_failed_at) = match existing {
+            Some(r) => {
+                let prev_attempts = r[0].as_i64().unwrap_or(0);
+                let prev_first = r[1].as_i64().unwrap_or(now_ts);
+                let prev_banned = r[2].as_i64().unwrap_or(0);
+                if prev_banned > now_ts {
+                    return Some(prev_banned);
+                }
+                if prev_banned > 0 || now_ts - prev_first > window_secs {
+                    (1, now_ts)
+                } else {
+                    (prev_attempts + 1, prev_first)
+                }
+            }
+            None => (1, now_ts),
+        };
+
+        let (banned_until, reason) = if attempts >= cfg.max_attempts {
+            (
+                now_ts + cfg.duration_hours.max(1) * 3600,
+                format!("Too many failed logins ({attempts} attempts)"),
+            )
+        } else {
+            (0, String::new())
+        };
+
+        let uname = username.trim().chars().take(64).collect::<String>();
+        let _ = self.conn.execute(
+            "INSERT INTO cw_rs_ip_bans (ip, failed_attempts, first_failed_at, last_failed_at, last_username, banned_until, reason) \
+             VALUES (?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(ip) DO UPDATE SET \
+               failed_attempts = excluded.failed_attempts, \
+               first_failed_at = excluded.first_failed_at, \
+               last_failed_at = excluded.last_failed_at, \
+               last_username = excluded.last_username, \
+               banned_until = excluded.banned_until, \
+               reason = excluded.reason",
+            &[
+                SqlValue::Text(ip.to_string()),
+                SqlValue::Integer(attempts),
+                SqlValue::Integer(first_failed_at),
+                SqlValue::Integer(now_ts),
+                SqlValue::Text(uname),
+                SqlValue::Integer(banned_until),
+                SqlValue::Text(reason),
+            ],
+        );
+        if banned_until > now_ts {
+            Some(banned_until)
+        } else {
+            None
+        }
+    }
+
+    /// Clears non-banned failure counters for `ip` after a successful login.
+    pub fn ipban_record_success(&self, ip: &str, now_ts: i64) {
+        let ip = ip.trim();
+        if ip.is_empty() || ip == "unknown" {
+            return;
+        }
+        let _ = self.conn.execute(
+            "DELETE FROM cw_rs_ip_bans WHERE ip = ? AND banned_until <= ?",
+            &[SqlValue::Text(ip.to_string()), SqlValue::Integer(now_ts)],
+        );
+    }
+
+    /// Prunes expired bans and stale failure rows, then returns all active bans and recent watches.
+    pub fn ipban_list(&self, now_ts: i64) -> CwResult<Vec<IpBanEntry>> {
+        let _ = self.conn.execute(
+            "DELETE FROM cw_rs_ip_bans WHERE (banned_until > 0 AND banned_until <= ?) OR (banned_until = 0 AND last_failed_at < ?)",
+            &[SqlValue::Integer(now_ts), SqlValue::Integer(now_ts - 86_400)],
+        );
+        let rows = self.conn.query_rows(
+            "SELECT ip, failed_attempts, first_failed_at, last_failed_at, last_username, banned_until, reason \
+             FROM cw_rs_ip_bans \
+             ORDER BY CASE WHEN banned_until > ? THEN 0 ELSE 1 END, banned_until DESC, last_failed_at DESC",
+            &[SqlValue::Integer(now_ts)],
+        )?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let banned_until = r[5].as_i64().unwrap_or(0);
+                IpBanEntry {
+                    ip: r[0].as_string().unwrap_or_default(),
+                    failed_attempts: r[1].as_i64().unwrap_or(0),
+                    first_failed_at: r[2].as_i64().unwrap_or(0),
+                    last_failed_at: r[3].as_i64().unwrap_or(0),
+                    last_username: r[4].as_string().unwrap_or_default(),
+                    banned_until,
+                    reason: r[6].as_string().unwrap_or_default(),
+                    is_banned: banned_until > now_ts,
+                }
+            })
+            .collect())
+    }
+
+    pub fn ipban_manual_ban(
+        &self,
+        ip: &str,
+        duration_hours: i64,
+        reason: &str,
+        now_ts: i64,
+    ) -> CwResult<()> {
+        let ip = ip.trim();
+        let parsed: std::net::IpAddr = ip
+            .parse()
+            .map_err(|_| CwError::Validation("Invalid IP address".into()))?;
+        let norm_ip = match parsed {
+            std::net::IpAddr::V6(v6) => v6
+                .to_ipv4_mapped()
+                .map(std::net::IpAddr::V4)
+                .unwrap_or(std::net::IpAddr::V6(v6)),
+            v4 => v4,
+        }
+        .to_string();
+        let banned_until = now_ts + duration_hours.clamp(1, 720) * 3600;
+        let reason_txt = if reason.trim().is_empty() {
+            "Manually banned by admin".to_string()
+        } else {
+            reason.trim().chars().take(120).collect()
+        };
+        self.conn.execute(
+            "INSERT INTO cw_rs_ip_bans (ip, failed_attempts, first_failed_at, last_failed_at, last_username, banned_until, reason) \
+             VALUES (?, 0, ?, ?, '', ?, ?) \
+             ON CONFLICT(ip) DO UPDATE SET \
+               last_failed_at = excluded.last_failed_at, \
+               banned_until = excluded.banned_until, \
+               reason = excluded.reason",
+            &[
+                SqlValue::Text(norm_ip),
+                SqlValue::Integer(now_ts),
+                SqlValue::Integer(now_ts),
+                SqlValue::Integer(banned_until),
+                SqlValue::Text(reason_txt),
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn ipban_unban(&self, ip: &str) -> CwResult<bool> {
+        let n = self.conn.execute(
+            "DELETE FROM cw_rs_ip_bans WHERE ip = ?",
+            &[SqlValue::Text(ip.trim().to_string())],
+        )?;
+        Ok(n > 0)
+    }
+
+    pub fn ipban_clear_all(&self) -> CwResult<usize> {
+        let n = self.conn.execute("DELETE FROM cw_rs_ip_bans", &[])?;
+        Ok(n.max(0) as usize)
+    }
+
     pub fn list_annotations(
         &self,
         user_id: i64,
@@ -3301,6 +3570,30 @@ fn row_to_user(r: Vec<SqlValue>) -> User {
     }
 }
 
+/// Configuration for failed-login IP banning.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpBanConfig {
+    pub enabled: bool,
+    pub max_attempts: i64,
+    pub duration_hours: i64,
+    pub window_minutes: i64,
+    pub trust_cloudflare: bool,
+    pub whitelist: String,
+}
+
+/// Active ban or recent failed-attempt tracking row.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpBanEntry {
+    pub ip: String,
+    pub failed_attempts: i64,
+    pub first_failed_at: i64,
+    pub last_failed_at: i64,
+    pub last_username: String,
+    pub banned_until: i64,
+    pub reason: String,
+    pub is_banned: bool,
+}
+
 fn normalize_public_url(raw: &str) -> CwResult<String> {
     let trimmed = raw.trim().trim_end_matches('/');
     if trimmed.is_empty() {
@@ -3629,5 +3922,54 @@ mod tests {
         assert!(db.set_public_url("books.example.com").is_err());
         assert!(db.set_public_url("https://").is_err());
         assert!(db.set_public_url("https://bad host.local").is_err());
+    }
+
+    #[test]
+    fn test_ipban_lifecycle_and_auto_unban() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = AppDb::open(tmp.path()).unwrap();
+
+        let cfg = IpBanConfig {
+            enabled: true,
+            max_attempts: 3,
+            duration_hours: 24,
+            window_minutes: 30,
+            trust_cloudflare: false,
+            whitelist: String::new(),
+        };
+        let saved = db.set_ipban_config(&cfg).unwrap();
+        assert_eq!(saved.max_attempts, 3);
+        assert_eq!(saved.duration_hours, 24);
+
+        let t0 = 1_700_000_000;
+        assert_eq!(db.ipban_record_failure("203.0.113.5", "admin", &saved, t0), None);
+        assert_eq!(db.ipban_record_failure("203.0.113.5", "admin", &saved, t0 + 10), None);
+        assert_eq!(db.ipban_check_banned("203.0.113.5", t0 + 20), None);
+        let until = db.ipban_record_failure("203.0.113.5", "admin", &saved, t0 + 30).unwrap();
+        assert_eq!(until, t0 + 30 + 24 * 3600);
+        assert!(db.ipban_check_banned("203.0.113.5", t0 + 60).is_some());
+        assert_eq!(db.ipban_list(t0 + 60).unwrap().len(), 1);
+        // Auto-unbans cleanly after 24h
+        assert_eq!(db.ipban_check_banned("203.0.113.5", until), None);
+        assert_eq!(db.ipban_list(until).unwrap().len(), 0);
+        // Success clears non-banned counter
+        assert_eq!(db.ipban_record_failure("203.0.113.6", "bob", &saved, t0), None);
+        db.ipban_record_success("203.0.113.6", t0 + 5);
+        assert_eq!(db.ipban_list(t0 + 5).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_delete_other_user_sessions() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = AppDb::open(tmp.path()).unwrap();
+        let uid = db
+            .create_user("alice", "alice@example.com", "hash", 0, "en", "all", 0)
+            .unwrap();
+        db.store_user_session(uid, "sess-keep", "r1").unwrap();
+        db.store_user_session(uid, "sess-old1", "r2").unwrap();
+        db.store_user_session(uid, "sess-old2", "r3").unwrap();
+        assert_eq!(db.delete_other_user_sessions(uid, "sess-keep").unwrap(), 2);
+        assert!(db.check_user_session(uid, "sess-keep", "r1").unwrap());
+        assert!(!db.check_user_session(uid, "sess-old1", "r2").unwrap());
     }
 }

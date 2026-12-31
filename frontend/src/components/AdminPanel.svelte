@@ -12,6 +12,7 @@
   import AdminMetadata from './AdminMetadata.svelte';
   import AdminTaxonomy from './AdminTaxonomy.svelte';
   import AdminDuplicates from './AdminDuplicates.svelte';
+  import AdminIpBan from './AdminIpBan.svelte';
   import StatsView from './StatsView.svelte';
 
   type Tab =
@@ -35,7 +36,7 @@
     | 'tasks'
     | 'logs';
 
-  type SecuritySub = 'mode' | 'ldap' | 'oidc' | 'proxy';
+  type SecuritySub = 'mode' | 'ldap' | 'oidc' | 'proxy' | 'ipban';
 
   let {
     initialTab = 'overview',
@@ -220,7 +221,7 @@
     {
       label: 'Security & Access',
       items: [
-        { id: 'security', label: 'Security & Auth', icon: 'shield', keywords: 'security login password policy ldap ad openldap lldap oauth oidc authelia sso authentik keycloak reverse proxy remote-user header' },
+        { id: 'security', label: 'Security & Auth', icon: 'shield', keywords: 'security login password policy ldap ad openldap lldap oauth oidc authelia sso authentik keycloak reverse proxy remote-user header ipban ban brute force cloudflare' },
         { id: 'users', label: 'Users', icon: 'user', keywords: 'account user create edit delete role password permissions' },
         { id: 'access', label: 'Access & Rules', icon: 'tag', keywords: 'tags restrictions allow deny email domains registration' },
         { id: 'libraries', label: 'Libraries', icon: 'building', keywords: 'personal shared library kids child approvers' },
@@ -307,6 +308,10 @@
     }
     if (q.includes('oidc') || q.includes('oauth') || q.includes('authelia') || q.includes('sso')) {
       switchTab('security', 'oidc');
+      return;
+    }
+    if (q.includes('ipban') || q.includes('ip ban') || q.includes('ban') || q.includes('cloudflare') || q.includes('brute')) {
+      switchTab('security', 'ipban');
       return;
     }
     if (q.includes('proxy') || q.includes('forwardauth') || q.includes('remote-user')) {
@@ -788,6 +793,21 @@
       {#if !cfg || !overview}
         <div class="sr-card py-14 text-center text-sm sr-muted">{tr('Loading settings…')}</div>
       {:else if tab === 'overview'}
+        {#if overview.default_admin_password}
+          <div class="rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm text-rose-900 dark:text-rose-200">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <Icons name="shield" class="w-4 h-4 mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
+              <div class="text-xs sm:text-sm">
+                <strong class="font-semibold">{tr('Security Warning:')}</strong>
+                {tr('The admin account is still using the default password (admin123). Please change it before exposing ShelfRS to the internet.')}
+              </div>
+            </div>
+            <button type="button" onclick={() => switchTab('users')} class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-700 text-white shrink-0">
+              {tr('Change in Users')} →
+            </button>
+          </div>
+        {/if}
+
         <!-- KPI Cards -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div class="sr-card p-4">
@@ -1324,6 +1344,14 @@
               <span class="w-2 h-2 rounded-full {cfg.config_allow_reverse_proxy_header_login ? 'bg-emerald-400' : 'bg-stone-400/60'}"></span>
               <span>Reverse Proxy</span>
             </button>
+            <button
+              type="button"
+              onclick={() => (securitySub = 'ipban')}
+              class="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl border transition {securitySub === 'ipban' ? 'sr-chip-active' : 'sr-btn-secondary'}"
+            >
+              <Icons name="shield" class="w-4 h-4" />
+              <span>{tr('IP Ban')}</span>
+            </button>
           </div>
 
           {#if securitySub === 'mode'}
@@ -1728,6 +1756,11 @@
                 </button>
               </div>
             </div>
+          {:else if securitySub === 'ipban'}
+            <AdminIpBan
+              onTrustedIpsChanged={(ips) => { if (cfg) cfg.config_reverse_proxy_trusted_ips = ips; }}
+              {notify}
+            />
           {/if}
         </div>
       {:else if tab === 'access'}

@@ -608,6 +608,7 @@ async fn oidc_unlink_api(
 
 async fn oidc_callback(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
     if let Some(err) = params.get("error").filter(|s| !s.is_empty()) {
@@ -840,7 +841,7 @@ async fn oidc_callback(
         return Redirect::to("/login?error=oauth_unlinked").into_response();
     };
 
-    let cookie = match set_session_cookie(&state, user.id) {
+    let cookie = match set_session_cookie(&state, &headers, user.id) {
         Ok(c) => c,
         Err(r) => return r,
     };
@@ -1011,7 +1012,7 @@ async fn oauth_link_provider(
                 );
             }
         }
-        let cookie = match set_session_cookie(&state, existing.id) {
+        let cookie = match set_session_cookie(&state, &headers, existing.id) {
             Ok(c) => c,
             Err(r) => return r,
         };
