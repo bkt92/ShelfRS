@@ -105,7 +105,28 @@ Open `http://<server-ip>:8083` in your browser.
 - **Default admin credentials** (on a fresh `app.db`): `admin` / `admin123` — **change immediately** after first login (or reset via `./shelfrs -p ./data/app.db -s admin:NewStrongPassword`).
 - Keep `metadata_plugins/` beside the `shelfrs` binary (or set `CW_METADATA_PLUGINS_DIR=/path/to/metadata_plugins`).
 
-### Option 2: Build from Source
+### Option 2: Docker (GitHub Container Registry)
+
+Prebuilt images are published automatically to `ghcr.io/bkt92/shelfrs`:
+
+```bash
+docker run -d \
+  --name shelfrs \
+  --restart unless-stopped \
+  -p 127.0.0.1:8083:8083 \
+  -v $(pwd)/data:/data \
+  -v /path/to/calibre-library:/library \
+  ghcr.io/bkt92/shelfrs:latest
+```
+
+Or use the bundled [docker-compose.yml](docker-compose.yml):
+
+```bash
+# Edit /path/to/calibre-library in docker-compose.yml first
+docker compose up -d
+```
+
+### Option 3: Build from Source
 
 **Requirements:**
 - Rust stable toolchain (`1.80+`)

@@ -9,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: Build Rust release binary + standalone metadata scraper plugins
-FROM rust:1.86-bookworm AS builder
+FROM rust:1-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libsqlite3-dev libssl-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
@@ -22,7 +22,9 @@ COPY --from=frontend /app/frontend/dist ./frontend/dist
 RUN cargo build --release --bin shelfrs && \
     cargo build --release -p shelf-meta-plugins && \
     cp target/release/shelf-plugin-amazon metadata_plugins/amazon/plugin && \
-    cp target/release/shelf-plugin-scholar metadata_plugins/scholar/plugin
+    cp target/release/shelf-plugin-scholar metadata_plugins/scholar/plugin && \
+    chmod +x metadata_plugins/amazon/plugin metadata_plugins/scholar/plugin && \
+    rm -f metadata_plugins/build-plugins.sh
 
 # Stage 3: Minimal non-root runtime image
 FROM debian:bookworm-slim AS runtime

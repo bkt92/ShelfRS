@@ -1,6 +1,8 @@
 services:
   shelfrs:
-    build: .
+    image: ghcr.io/bkt92/shelfrs:latest
+    # To build locally instead of pulling from GHCR, uncomment:
+    # build: .
     container_name: shelfrs
     restart: unless-stopped
     ports:
