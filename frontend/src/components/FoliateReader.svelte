@@ -1448,11 +1448,11 @@
     {#if showToc && isFoliate}
       <aside class="absolute inset-y-0 left-0 top-12 bottom-11 z-20 w-76 max-w-[85vw] border-r overflow-y-auto shadow-2xl {themePalette[theme].chrome}">
         <div class="sticky top-0 px-3 py-2.5 border-b border-current/15 flex items-center justify-between text-xs font-semibold uppercase tracking-wide backdrop-blur-md">
-          <span>Table of Contents</span>
+          <span>{tr('Table of Contents')}</span>
           <button onclick={() => (showToc = false)} class="p-1 opacity-70 hover:opacity-100">✕</button>
         </div>
         {#if toc.length === 0}
-          <div class="p-4 text-xs opacity-70">No table of contents available.</div>
+          <div class="p-4 text-xs opacity-70">{tr('No table of contents available.')}</div>
         {:else}
           <div class="py-1">
             {#each toc as item}
@@ -1471,7 +1471,7 @@
     {#if showNotes && isFoliate}
       <aside class="absolute inset-y-0 left-0 top-12 bottom-11 z-20 w-80 max-w-[90vw] border-r flex flex-col shadow-2xl {themePalette[theme].chrome}">
         <div class="px-3 py-2.5 border-b border-current/15 flex items-center justify-between text-xs font-semibold uppercase tracking-wide">
-          <span>Highlights &amp; Notes ({annotations.length})</span>
+          <span>{tr('Highlights & Notes')} ({annotations.length})</span>
           <button onclick={() => (showNotes = false)} class="p-1 opacity-70 hover:opacity-100">✕</button>
         </div>
         <div class="flex-1 overflow-y-auto divide-y divide-current/10">
@@ -1486,23 +1486,23 @@
                     {ann.text || '(No text)'}
                   </div>
                 </button>
-                <button onclick={() => removeAnnotation(ann)} class="p-1 opacity-60 hover:text-rose-500 hover:opacity-100" title="Delete">✕</button>
+                <button onclick={() => removeAnnotation(ann)} class="p-1 opacity-60 hover:text-rose-500 hover:opacity-100" title={tr('Delete')}>✕</button>
               </div>
               {#if editingAnnId === ann.id}
                 <div class="flex gap-1.5">
-                  <input bind:value={editingAnnNote} placeholder="Note…" class="flex-1 min-w-0 px-2 py-1 rounded border border-current/25 bg-transparent" />
-                  <button onclick={() => saveEditedNote(ann)} class="px-2 py-1 rounded bg-orange-800 dark:bg-amber-600 text-white">Save</button>
+                  <input bind:value={editingAnnNote} placeholder={tr('Note…')} class="flex-1 min-w-0 px-2 py-1 rounded border border-current/25 bg-transparent" />
+                  <button onclick={() => saveEditedNote(ann)} class="px-2 py-1 rounded bg-orange-800 dark:bg-amber-600 text-white">{tr('Save')}</button>
                 </div>
               {:else if ann.note}
                 <button onclick={() => { editingAnnId = ann.id; editingAnnNote = ann.note; }} class="block text-left opacity-80 italic hover:underline">
                   {ann.note}
                 </button>
               {:else}
-                <button onclick={() => { editingAnnId = ann.id; editingAnnNote = ''; }} class="opacity-60 hover:underline">+ Add note</button>
+                <button onclick={() => { editingAnnId = ann.id; editingAnnNote = ''; }} class="opacity-60 hover:underline">+ {tr('Add note')}</button>
               {/if}
             </div>
           {:else}
-            <div class="p-6 text-center text-xs opacity-60">Select any text in the book to highlight, underline, add notes, or look up definitions.</div>
+            <div class="p-6 text-center text-xs opacity-60">{tr('Select any text in the book to highlight, underline, add notes, or look up definitions.')}</div>
           {/each}
         </div>
       </aside>
@@ -1512,15 +1512,15 @@
     {#if showSearch && isFoliate}
       <aside class="absolute inset-y-0 left-0 top-12 bottom-11 z-20 w-80 max-w-[90vw] border-r flex flex-col shadow-2xl {themePalette[theme].chrome}">
         <form onsubmit={runSearch} class="p-3 border-b border-current/15 flex gap-1.5">
-          <input bind:value={searchQuery} placeholder="Search in book…" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-current/25 bg-transparent focus:outline-none focus:ring-2 focus:ring-amber-600" />
-          <button type="submit" disabled={searching} class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-orange-800 dark:bg-amber-600 text-white hover:bg-orange-900 dark:hover:bg-amber-700 disabled:opacity-50">Find</button>
+          <input bind:value={searchQuery} placeholder={tr('Search in book…')} class="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-current/25 bg-transparent focus:outline-none focus:ring-2 focus:ring-amber-600" />
+          <button type="submit" disabled={searching} class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-orange-800 dark:bg-amber-600 text-white hover:bg-orange-900 dark:hover:bg-amber-700 disabled:opacity-50">{tr('Find')}</button>
           {#if searchResults.length > 0 || searchQuery}
             <button type="button" onclick={clearSearch} class="px-2 py-1.5 text-xs rounded-lg border border-current/20">✕</button>
           {/if}
         </form>
         <div class="px-3 py-1.5 text-[11px] opacity-70 border-b border-current/10 flex justify-between">
-          <span>{searching ? `Searching… ${searchPct}%` : `${searchResults.length} matches`}</span>
-          <button onclick={() => (showSearch = false)} class="hover:underline">Close</button>
+          <span>{searching ? `${tr('Searching…')} ${searchPct}%` : `${searchResults.length} ${tr('matches')}`}</span>
+          <button onclick={() => (showSearch = false)} class="hover:underline">{tr('Close')}</button>
         </div>
         <div class="flex-1 overflow-y-auto divide-y divide-current/10">
           {#each searchResults as hit}
@@ -1529,7 +1529,7 @@
               <div class="leading-relaxed">{hit.pre}<mark class="bg-amber-300 text-stone-900 rounded px-0.5">{hit.match}</mark>{hit.post}</div>
             </button>
           {:else}
-            <div class="p-6 text-center text-xs opacity-60">{searching ? 'Scanning chapters…' : 'Type a keyword and press Find.'}</div>
+            <div class="p-6 text-center text-xs opacity-60">{searching ? tr('Scanning chapters…') : tr('Type a keyword and press Find.')}</div>
           {/each}
         </div>
       </aside>
@@ -1541,7 +1541,7 @@
         {#if isPdf}
           <div>
             <div class="flex items-center justify-between mb-1.5">
-              <span class="font-semibold opacity-75">Zoom</span>
+              <span class="font-semibold opacity-75">{tr('Zoom')}</span>
               <span class="font-mono">{pdfZoom}%</span>
             </div>
             <div class="flex items-center gap-2">
@@ -1560,18 +1560,18 @@
           </div>
 
           <div>
-            <div class="font-semibold opacity-75 mb-1.5">Reading Flow</div>
+            <div class="font-semibold opacity-75 mb-1.5">{tr('Reading Flow')}</div>
             <div class="grid grid-cols-2 gap-1">
-              <button onclick={() => updatePref((v: 'paginated' | 'scrolled') => (flow = v), 'paginated')} class="py-1.5 rounded-lg border {flow === 'paginated' ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">Pages</button>
-              <button onclick={() => updatePref((v: 'paginated' | 'scrolled') => (flow = v), 'scrolled')} class="py-1.5 rounded-lg border {flow === 'scrolled' ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">Scroll</button>
+              <button onclick={() => updatePref((v: 'paginated' | 'scrolled') => (flow = v), 'paginated')} class="py-1.5 rounded-lg border {flow === 'paginated' ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">{tr('Pages')}</button>
+              <button onclick={() => updatePref((v: 'paginated' | 'scrolled') => (flow = v), 'scrolled')} class="py-1.5 rounded-lg border {flow === 'scrolled' ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">{tr('Scroll')}</button>
             </div>
           </div>
 
           {#if flow === 'paginated'}
             <div>
-              <div class="font-semibold opacity-75 mb-1.5">Page Spread</div>
+              <div class="font-semibold opacity-75 mb-1.5">{tr('Page Spread')}</div>
               <div class="grid grid-cols-3 gap-1">
-                {#each ([['auto', 'Auto'], ['none', 'Single'], ['both', 'Double']] as [PdfSpread, string][]) as [sp, sl]}
+                {#each ([['auto', tr('Auto')], ['none', tr('Single')], ['both', tr('Double')]] as [PdfSpread, string][]) as [sp, sl]}
                   <button onclick={() => updatePref((v: PdfSpread) => (pdfSpread = v), sp)} class="py-1.5 rounded-lg border text-[11px] {pdfSpread === sp ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">{sl}</button>
                 {/each}
               </div>
@@ -1579,7 +1579,7 @@
           {/if}
         {:else}
         <div>
-          <div class="font-semibold opacity-75 mb-2">Theme (Readest-style)</div>
+          <div class="font-semibold opacity-75 mb-2">{tr('Theme')}</div>
           <div class="grid grid-cols-3 gap-1.5">
             {#each Object.entries(themePalette) as [key, p]}
               <button onclick={() => updatePref((v: ReaderTheme) => (theme = v), key as ReaderTheme)} class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border transition {theme === key ? 'border-orange-800 dark:border-amber-600 ring-2 ring-amber-600/40' : 'border-current/20'}">
@@ -1591,9 +1591,9 @@
         </div>
 
         <div>
-          <div class="font-semibold opacity-75 mb-1.5">Background Texture</div>
+          <div class="font-semibold opacity-75 mb-1.5">{tr('Background Texture')}</div>
           <div class="grid grid-cols-4 gap-1">
-            {#each ([['none', 'None'], ['grain', 'Paper'], ['grid', 'Grid'], ['ruled', 'Ruled']] as [BgTexture, string][]) as [tk, tl]}
+            {#each ([['none', tr('None')], ['grain', tr('Paper')], ['grid', tr('Grid')], ['ruled', tr('Ruled')]] as [BgTexture, string][]) as [tk, tl]}
               <button onclick={() => updatePref((v: BgTexture) => (bgTexture = v), tk)} class="py-1 rounded-lg border text-[10px] {bgTexture === tk ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">{tl}</button>
             {/each}
           </div>
@@ -1621,15 +1621,15 @@
         </div>
 
         <label class="block">
-          <span class="font-semibold opacity-75">Font Family</span>
+          <span class="font-semibold opacity-75">{tr('Font Family')}</span>
           <select value={fontFamily} onchange={(e) => updatePref((v: FontFamily) => (fontFamily = v), (e.currentTarget as HTMLSelectElement).value)} class="mt-1.5 w-full px-2.5 py-1.5 rounded-lg border border-current/25 bg-transparent">
-            <optgroup label="Built-in" class="text-stone-900 bg-white">
+            <optgroup label={tr('Built-in')} class="text-stone-900 bg-white">
               {#each Object.entries(builtinFontStacks) as [k, f]}
                 <option value={k} class="text-stone-900 bg-white">{f.label}</option>
               {/each}
             </optgroup>
             {#if customFontFamilies.length > 0}
-              <optgroup label="Custom Fonts" class="text-stone-900 bg-white">
+              <optgroup label={tr('Custom Fonts')} class="text-stone-900 bg-white">
                 {#each customFontFamilies as cf}
                   <option value={cf.family} class="text-stone-900 bg-white">{cf.name}</option>
                 {/each}
@@ -1647,15 +1647,15 @@
             class="rounded accent-orange-800 dark:accent-amber-500 mt-0.5"
           />
           <span>
-            <span class="block font-semibold">Override book font</span>
+            <span class="block font-semibold">{tr('Override book font')}</span>
             <span class="block text-[10px] opacity-65 mt-0.5">
-              Force the selected font family on all content, ignoring fonts defined by the book. Choose a font other than Book Default first.
+              {tr('Force the selected font family on all content, ignoring fonts defined by the book.')}
             </span>
           </span>
         </label>
 
         <div>
-          <div class="flex items-center justify-between mb-1.5"><span class="font-semibold opacity-75">Font Size</span><span class="font-mono">{fontSize}%</span></div>
+          <div class="flex items-center justify-between mb-1.5"><span class="font-semibold opacity-75">{tr('Font Size')}</span><span class="font-mono">{fontSize}%</span></div>
           <div class="flex items-center gap-2">
             <button onclick={() => updatePref((v: number) => (fontSize = v), Math.max(70, fontSize - 10))} class="px-2.5 py-1 rounded-lg border border-current/20 font-semibold">A−</button>
             <input type="range" min="70" max="200" step="5" value={fontSize} oninput={(e) => updatePref((v: number) => (fontSize = v), Number((e.currentTarget as HTMLInputElement).value))} class="flex-1 accent-orange-800 dark:accent-amber-500" />
@@ -1665,20 +1665,20 @@
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">Line Height</span><span class="font-mono">{lineHeight.toFixed(1)}</span></div>
+            <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">{tr('Line Height')}</span><span class="font-mono">{lineHeight.toFixed(1)}</span></div>
             <input type="range" min="1.1" max="2.4" step="0.1" value={lineHeight} oninput={(e) => updatePref((v: number) => (lineHeight = v), Number((e.currentTarget as HTMLInputElement).value))} class="w-full accent-orange-800 dark:accent-amber-500" />
           </div>
           <div>
-            <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">Paragraph Gap</span><span class="font-mono">{paragraphSpacing.toFixed(1)}em</span></div>
+            <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">{tr('Paragraph Gap')}</span><span class="font-mono">{paragraphSpacing.toFixed(1)}em</span></div>
             <input type="range" min="0" max="2" step="0.1" value={paragraphSpacing} oninput={(e) => updatePref((v: number) => (paragraphSpacing = v), Number((e.currentTarget as HTMLInputElement).value))} class="w-full accent-orange-800 dark:accent-amber-500" />
           </div>
         </div>
 
         <div>
-          <div class="font-semibold opacity-75 mb-1.5">Text Alignment</div>
+          <div class="font-semibold opacity-75 mb-1.5">{tr('Text Alignment')}</div>
           <div class="grid grid-cols-3 gap-1.5">
             {#each (['auto', 'justify', 'left'] as TextAlign[]) as al}
-              <button onclick={() => updatePref((v: TextAlign) => (textAlign = v), al)} class="py-1.5 rounded-lg border capitalize {textAlign === al ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">{al}</button>
+              <button onclick={() => updatePref((v: TextAlign) => (textAlign = v), al)} class="py-1.5 rounded-lg border capitalize {textAlign === al ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">{tr(al)}</button>
             {/each}
           </div>
         </div>
@@ -1691,51 +1691,51 @@
             class="rounded accent-orange-800 dark:accent-amber-500 mt-0.5"
           />
           <span>
-            <span class="block font-semibold">Fix book CSS</span>
+            <span class="block font-semibold">{tr('Fix book CSS')}</span>
             <span class="block text-[10px] opacity-65 mt-0.5">
-              Force reader font, size, line height, alignment, spacing and page margins to override the book's own CSS. Use this for books that ignore your settings.
+              {tr('Force reader font, size, line height, alignment, spacing and page margins to override the book CSS.')}
             </span>
           </span>
         </label>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <div class="font-semibold opacity-75 mb-1.5">Reading Flow</div>
+            <div class="font-semibold opacity-75 mb-1.5">{tr('Reading Flow')}</div>
             <div class="grid grid-cols-2 gap-1">
-              <button onclick={() => updatePref((v: 'paginated' | 'scrolled') => (flow = v), 'paginated')} class="py-1.5 rounded-lg border {flow === 'paginated' ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">Pages</button>
-              <button onclick={() => updatePref((v: 'paginated' | 'scrolled') => (flow = v), 'scrolled')} class="py-1.5 rounded-lg border {flow === 'scrolled' ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">Scroll</button>
+              <button onclick={() => updatePref((v: 'paginated' | 'scrolled') => (flow = v), 'paginated')} class="py-1.5 rounded-lg border {flow === 'paginated' ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">{tr('Pages')}</button>
+              <button onclick={() => updatePref((v: 'paginated' | 'scrolled') => (flow = v), 'scrolled')} class="py-1.5 rounded-lg border {flow === 'scrolled' ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">{tr('Scroll')}</button>
             </div>
           </div>
           <div>
-            <div class="font-semibold opacity-75 mb-1.5">Columns</div>
+            <div class="font-semibold opacity-75 mb-1.5">{tr('Columns')}</div>
             <div class="grid grid-cols-2 gap-1">
-              <button onclick={() => updatePref((v: 1 | 2) => (columns = v), 1)} class="py-1.5 rounded-lg border {columns === 1 ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">1 Col</button>
-              <button onclick={() => updatePref((v: 1 | 2) => (columns = v), 2)} class="py-1.5 rounded-lg border {columns === 2 ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">2 Col</button>
+              <button onclick={() => updatePref((v: 1 | 2) => (columns = v), 1)} class="py-1.5 rounded-lg border {columns === 1 ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">1 {tr('col')}</button>
+              <button onclick={() => updatePref((v: 1 | 2) => (columns = v), 2)} class="py-1.5 rounded-lg border {columns === 2 ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20'}">2 {tr('col')}</button>
             </div>
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">Width</span><span class="font-mono">{pageWidth}px</span></div>
+            <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">{tr('Width')}</span><span class="font-mono">{pageWidth}px</span></div>
             <input type="range" min="500" max="1280" step="40" value={pageWidth} oninput={(e) => updatePref((v: number) => (pageWidth = v), Number((e.currentTarget as HTMLInputElement).value))} class="w-full accent-orange-800 dark:accent-amber-500" />
           </div>
           <div>
-            <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">Margin</span><span class="font-mono">{margin}px</span></div>
+            <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">{tr('Margin')}</span><span class="font-mono">{margin}px</span></div>
             <input type="range" min="16" max="88" step="8" value={margin} oninput={(e) => updatePref((v: number) => (margin = v), Number((e.currentTarget as HTMLInputElement).value))} class="w-full accent-orange-800 dark:accent-amber-500" />
           </div>
         </div>
         {/if}
 
         <div>
-          <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">Brightness</span><span class="font-mono">{brightness}%</span></div>
+          <div class="flex justify-between mb-1"><span class="font-semibold opacity-75">{tr('Brightness')}</span><span class="font-mono">{brightness}%</span></div>
           <input type="range" min="50" max="100" step="5" value={brightness} oninput={(e) => { brightness = Number((e.currentTarget as HTMLInputElement).value); savePrefs(); }} class="w-full accent-orange-800 dark:accent-amber-500" />
         </div>
 
         <div>
-          <div class="font-semibold opacity-75 mb-1.5">Toolbar / Frame</div>
+          <div class="font-semibold opacity-75 mb-1.5">{tr('Toolbar / Frame')}</div>
           <div class="grid grid-cols-3 gap-1">
-            {#each ([['show', 'Show'], ['autohide', 'Auto-hide'], ['hide', 'Hide']] as [ChromeMode, string][]) as [cm, cl]}
+            {#each ([['show', tr('Show')], ['autohide', tr('Auto-hide')], ['hide', tr('Hide')]] as [ChromeMode, string][]) as [cm, cl]}
               <button
                 onclick={() => setChromeMode(cm)}
                 class="py-1.5 rounded-lg border text-[11px] {chromeMode === cm ? 'border-orange-800 dark:border-amber-600 bg-orange-800 dark:bg-amber-600 text-white' : 'border-current/20 hover:bg-black/5 dark:hover:bg-white/10'}"
@@ -1744,11 +1744,11 @@
           </div>
           <div class="mt-1 text-[10px] opacity-65">
             {#if chromeMode === 'show'}
-              Always keeps top and bottom bars visible.
+              {tr('Always keeps top and bottom bars visible.')}
             {:else if chromeMode === 'autohide'}
-              Hides automatically; hover top/bottom edge or click center to show.
+              {tr('Hides automatically; hover top/bottom edge or click center to show.')}
             {:else}
-              Hidden while reading; click center of page to toggle.
+              {tr('Hidden while reading; click center of page to toggle.')}
             {/if}
           </div>
         </div>
@@ -1756,24 +1756,24 @@
         <div class="space-y-1.5 pt-2 border-t border-current/15">
           <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={wheelTurn} onchange={(e) => { wheelTurn = (e.currentTarget as HTMLInputElement).checked; savePrefs(); }} class="rounded accent-orange-800 dark:accent-amber-500" />
-            <span>Mouse wheel turns pages</span>
+            <span>{tr('Mouse wheel turns pages')}</span>
           </label>
           <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={clickEdgeTurn} onchange={(e) => { clickEdgeTurn = (e.currentTarget as HTMLInputElement).checked; savePrefs(); }} class="rounded accent-orange-800 dark:accent-amber-500" />
-            <span>Click page edges to turn pages</span>
+            <span>{tr('Click page edges to turn pages')}</span>
           </label>
           <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={arrowButtons} onchange={(e) => { arrowButtons = (e.currentTarget as HTMLInputElement).checked; savePrefs(); }} class="rounded accent-orange-800 dark:accent-amber-500" />
-            <span>Show left/right arrow buttons</span>
+            <span>{tr('Show left/right arrow buttons')}</span>
           </label>
           <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" bind:checked={rtlMode} class="rounded accent-orange-800 dark:accent-amber-500" />
-            <span>RTL direction (Manga / Arabic)</span>
+            <span>{tr('RTL direction (Manga / Arabic)')}</span>
           </label>
         </div>
 
         <button onclick={resetPrefs} class="w-full py-1.5 rounded-lg border border-current/25 hover:bg-black/5 dark:hover:bg-white/10 font-medium">
-          Reset Reader Defaults
+          {tr('Reset Reader Defaults')}
         </button>
       </div>
     {/if}
@@ -1798,15 +1798,15 @@
           type="button"
           onclick={turnLeft}
           class="flex fixed left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-14 sm:w-9 sm:h-16 md:w-10 md:h-20 items-center justify-center rounded-xl text-2xl opacity-35 hover:opacity-95 focus-visible:opacity-95 border border-current/15 bg-black/10 hover:bg-black/20 dark:bg-white/10 dark:hover:bg-white/20 backdrop-blur-sm transition"
-          title="Previous page"
-          aria-label="Previous page"
+          title={tr('Previous page')}
+          aria-label={tr('Previous page')}
         >‹</button>
         <button
           type="button"
           onclick={turnRight}
           class="flex fixed right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-14 sm:w-9 sm:h-16 md:w-10 md:h-20 items-center justify-center rounded-xl text-2xl opacity-35 hover:opacity-95 focus-visible:opacity-95 border border-current/15 bg-black/10 hover:bg-black/20 dark:bg-white/10 dark:hover:bg-white/20 backdrop-blur-sm transition"
-          title="Next page"
-          aria-label="Next page"
+          title={tr('Next page')}
+          aria-label={tr('Next page')}
         >›</button>
       {/if}
     {:else if isAudio}

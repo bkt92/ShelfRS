@@ -64,6 +64,7 @@ pub fn is_spa_page_path(path: &str) -> bool {
             | "/admin/libraries"
             | "/admin/metadata"
             | "/admin/taxonomy"
+            | "/admin/duplicates"
             | "/admin/reader"
             | "/admin/perf"
             | "/admin/stats"

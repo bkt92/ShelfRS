@@ -75,7 +75,7 @@
         <Icons name="upload" class="w-5 h-5 text-orange-800 dark:text-amber-400" />
         <span>{tr('Upload Books')}</span>
       </div>
-      <button onclick={onClose} class="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close">
+      <button onclick={onClose} class="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800" aria-label={tr('Close')}>
         <Icons name="x" class="w-5 h-5" />
       </button>
     </div>
@@ -99,9 +99,9 @@
         onclick={() => inputEl?.click()}
       >
         <Icons name="upload" class="w-9 h-9 mx-auto mb-2 text-amber-700" />
-        <div class="font-medium">Drag &amp; drop ebooks here, or click to browse</div>
+        <div class="font-medium">{tr('Drag & drop ebooks here, or click to browse')}</div>
         <div class="text-xs text-stone-500 dark:text-stone-400 mt-1 break-all">
-          Supported: {allowedFormats}
+          {tr('Supported')}: {allowedFormats}
         </div>
         <input
           bind:this={inputEl}

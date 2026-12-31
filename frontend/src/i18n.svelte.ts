@@ -37,264 +37,116 @@ export const SUPPORTED_LOCALES: LocaleOption[] = [
   { code: 'zh_Hant_TW', label: '繁體中文 (zh_Hant_TW)' },
 ];
 
-// Supplemental UI labels for the Svelte 5 SPA that are absent from Calibre-Web's legacy .po files.
-const EXTRA_DICT: Record<string, Record<string, string>> = {
-  vi: {
-    'Search books, authors, tags…': 'Tìm sách, tác giả, thẻ…',
-    'Upload Books': 'Tải sách lên',
-    'Toggle Dark Mode': 'Chuyển chế độ Sáng/Tối',
-    'Administration': 'Quản trị',
-    'Administration & Settings': 'Quản trị & Cài đặt',
-    'Back to Library': 'Quay lại thư viện',
-    'Profile': 'Hồ sơ',
-    'My Library': 'Thư viện của tôi',
-    'Browse': 'Duyệt sách',
-    'Best Rated': 'Đánh giá cao',
-    'Archived': 'Đã lưu trữ',
-    'Downloaded': 'Đã tải xuống',
-    'File Formats': 'Định dạng file',
-    'Create Shelf': 'Tạo giá sách',
-    'Create': 'Tạo',
-    'No shelves yet': 'Chưa có giá sách nào',
-    'About & Stats': 'Thông tin & Thống kê',
-    'OPDS Feed': 'Nguồn OPDS',
-    'Simple Theme (E-Ink)': 'Giao diện đơn giản (E-Ink)',
-    'Clear': 'Xoá lọc',
-    'Newest': 'Mới nhất',
-    'Oldest': 'Cũ nhất',
-    'Title A–Z': 'Tên A–Z',
-    'Title Z–A': 'Tên Z–A',
-    'Author A–Z': 'Tác giả A–Z',
-    'Publish Date': 'Ngày xuất bản',
-    'No books found': 'Không tìm thấy sách nào',
-    'Try another search or upload an ebook to get started.': 'Hãy thử từ khoá khác hoặc tải sách lên để bắt đầu.',
-    'Upload Book': 'Tải sách lên',
-    'Grid View': 'Xem dạng lưới',
-    'Table View': 'Xem dạng bảng',
-    'No items found.': 'Không có mục nào.',
-    'Loading ShelfRS…': 'Đang tải ShelfRS…',
-    'E-Ink': 'E-Ink',
-    'Toggle E-Ink Mode': 'Chuyển chế độ E-Ink (tương phản cao)',
-    'Switch Library': 'Chuyển thư viện',
-    'All Books': 'Tất cả sách',
-    'All': 'Tất cả',
-    'Last 30 days': '30 ngày gần đây',
-    'Unrated': 'Chưa đánh giá',
-    'No Cover': 'Thiếu bìa',
-    'Filters': 'Bộ lọc',
-    'Clear filters': 'Xoá bộ lọc',
-    'Reset filters': 'Đặt lại bộ lọc',
-    'Added in last (days)': 'Thêm trong (ngày)',
-    'Added from': 'Thêm từ ngày',
-    'Added to': 'Thêm đến ngày',
-    'Modified from': 'Sửa từ ngày',
-    'Modified to': 'Sửa đến ngày',
-    'Published from': 'Xuất bản từ',
-    'Published to': 'Xuất bản đến',
-    'Rating': 'Đánh giá',
-    'Any': 'Tất cả',
-    'Cover': 'Bìa',
-    'Has cover': 'Có bìa',
-    'No cover': 'Không bìa',
-    'Description': 'Mô tả',
-    'Has description': 'Có mô tả',
-    'No description': 'Không mô tả',
-    'Has ISBN': 'Có ISBN',
-    'No ISBN': 'Không ISBN',
-    'Tags': 'Thẻ',
-    'Has tags': 'Có thẻ',
-    'No tags': 'Không thẻ',
-    'Series': 'Bộ sách',
-    'In series': 'Có bộ sách',
-    'No series': 'Không bộ sách',
-    'Language': 'Ngôn ngữ',
-    'Has language': 'Có ngôn ngữ',
-    'No language': 'Không ngôn ngữ',
-    'Format': 'Định dạng',
-    'Min size (MB)': 'Kích thước tối thiểu (MB)',
-    'Max size (MB)': 'Kích thước tối đa (MB)',
-    'Filters combine with AND; date bounds are inclusive.': 'Các bộ lọc kết hợp AND; khoảng ngày bao gồm cả hai đầu.',
-    'Sort': 'Sắp xếp',
-    'Date Added': 'Ngày thêm',
-    'Last Modified': 'Sửa gần nhất',
-    'File Size': 'Dung lượng file',
-    'Random': 'Ngẫu nhiên',
-    'Read': 'Đã đọc',
-    'Close': 'Đóng',
-    'Cancel': 'Huỷ',
-    'Search inside book text (FTS5)…': 'Tìm trong nội dung sách (FTS5)…',
-    'Toggle Full-Text Search inside book contents': 'Bật/tắt tìm kiếm toàn văn trong nội dung sách',
-    'Searching inside books…': 'Đang tìm trong nội dung sách…',
-    'full-text matches for': 'kết quả trong nội dung sách cho',
-    'No matches found inside indexed books. Admins can index books in Admin → Performance & FTS.': 'Không tìm thấy kết quả trong chỉ mục. Quản trị viên có thể đánh chỉ mục tại Quản trị → Performance & FTS.',
-    'Sign In': 'Đăng nhập',
-    'Log in with Magic Link': 'Đăng nhập bằng liên kết nhanh',
-    'Open this link on a signed-in device:': 'Mở liên kết này trên thiết bị đã đăng nhập:',
-    'Share publicly': 'Chia sẻ công khai',
-    'Kindle / eReader Mail': 'Email Kindle / Máy đọc sách',
-    'Locale': 'Ngôn ngữ giao diện',
-    'New Password (optional)': 'Mật khẩu mới (tuỳ chọn)',
-    'Save Profile': 'Lưu hồ sơ',
-    'Use System Default': 'Theo mặc định hệ thống',
-    'Mark Read': 'Đánh dấu đã đọc',
-    'Mark Unread': 'Đánh dấu chưa đọc',
-    'Read Books': 'Sách đã đọc',
-    'Unread Books': 'Sách chưa đọc',
-    'Archived Books': 'Sách đã lưu trữ',
-    'Downloaded Books': 'Sách đã tải',
-    'Table': 'Bảng',
-    'Size': 'Dung lượng',
-    'Overview': 'Tổng quan',
-    'Server & Binaries': 'Máy chủ & Công cụ',
-    'Display': 'Hiển thị',
-    'Features & Kobo': 'Tính năng & Kobo',
-    'Email / Gmail': 'Email / Gmail',
-    'Security & LDAP': 'Bảo mật & LDAP',
-    'Access & Rules': 'Truy cập & Quy tắc',
-    'Schedule': 'Lịch trình',
-    'Database': 'Cơ sở dữ liệu',
-    'Logs': 'Nhật ký',
-    'System Memory Used': 'Bộ nhớ hệ thống đang dùng',
-    'Engine': 'Nhân xử lý',
-    'Maintenance & Quick Actions': 'Bảo trì & Tác vụ nhanh',
-    'Reconnect DB': 'Kết nối lại DB',
-    'Backup Metadata OPF': 'Sao lưu Metadata OPF',
-    'Refresh Thumbnails': 'Làm mới ảnh bìa',
-    'Kobo Full Sync (All Users)': 'Đồng bộ đầy đủ Kobo',
-    'Check Updates': 'Kiểm tra cập nhật',
-    'View Logs': 'Xem nhật ký',
-    'Library Title': 'Tên thư viện',
-    'Trusted Hosts': 'Host tin cậy',
-    'Server Port': 'Cổng máy chủ',
-    'External Port': 'Cổng ngoài',
-    'Default Theme': 'Giao diện mặc định',
-    'Light': 'Sáng',
-    'Dark': 'Tối',
-    'Default Locale': 'Ngôn ngữ mặc định',
-    'Books Per Page': 'Số sách mỗi trang',
-    'Default Language': 'Ngôn ngữ sách mặc định',
-    'Default Convert Engine': 'Bộ chuyển đổi mặc định',
-    'Enable Rate Limiter': 'Bật giới hạn truy cập',
-    'Save Server Settings': 'Lưu cài đặt máy chủ',
-    'Save Display Settings': 'Lưu cài đặt hiển thị',
-    'Save Feature Settings': 'Lưu cài đặt tính năng',
-    'Save Mail Settings': 'Lưu cài đặt email',
-    'Send Test Email': 'Gửi email thử',
-    'Connect Gmail (OAuth2)': 'Kết nối Gmail (OAuth2)',
-    'Reconnect Gmail (OAuth2)': 'Kết nối lại Gmail (OAuth2)',
-    'Disconnect': 'Ngắt kết nối',
-    'Application Log': 'Nhật ký ứng dụng',
-    'Access Log': 'Nhật ký truy cập',
-    'Refresh': 'Làm mới',
-    'Copy': 'Sao chép',
-    'Filter lines…': 'Lọc dòng log…',
-    'Loading settings…': 'Đang tải cài đặt…',
-    'Add New User': 'Thêm người dùng mới',
-    'Create User': 'Tạo người dùng',
-    'Background Tasks': 'Tác vụ nền',
-    'No background tasks yet.': 'Chưa có tác vụ nền nào.',
-    'Links': 'Liên kết',
-    'External Links': 'Liên kết ngoài',
-    'Open in': 'Mở tại',
-    'Note: Your personal profile locale overrides the system default.': 'Lưu ý: Ngôn ngữ trong Hồ sơ cá nhân sẽ ghi đè ngôn ngữ mặc định hệ thống.',
-    'Apply to my profile too': 'Áp dụng cho cả tài khoản của tôi',
-    'All Allowed': 'Tất cả được phép',
-    'Search in': 'Tìm trong',
-    'Search in all allowed': 'Tìm trong tất cả sách được phép',
-    'Search in All Books': 'Tìm trong toàn thư viện',
-    'All allowed libraries': 'Tất cả thư viện được phép',
-    'Entire library': 'Toàn bộ thư viện',
-    'Browsing': 'Đang xem',
-    'Simple Theme': 'Giao diện tối giản',
-    'Personal library': 'Thư viện cá nhân',
-    'Shared library': 'Thư viện dùng chung',
-    'Member library': 'Thư viện thành viên',
-    'Full catalog': 'Toàn bộ danh mục',
-    'All allowed books': 'Mọi sách được phép',
-    'Private': 'Riêng tư',
-    'Libraries': 'Danh sách thư viện',
-    'Category / Tag': 'Thể loại / Tag',
-    'Any author': 'Mọi tác giả',
-    'Any category': 'Mọi thể loại',
-    'Any series': 'Mọi bộ sách',
-    'Any publisher': 'Mọi NXB',
-    'Any language': 'Mọi ngôn ngữ',
-    'Filter list…': 'Tìm trong danh sách…',
-    'Active': 'Đang lọc',
-    'Remove filter': 'Gỡ bộ lọc',
-    'Metadata Completeness': 'Độ đầy đủ metadata',
-    'Dates & File Size': 'Ngày & Dung lượng',
-    'Has': 'Có',
-    'Missing': 'Thiếu',
-    'From': 'Từ',
-    'To': 'Đến',
-    'Min': 'Tối thiểu',
-    'Max': 'Tối đa',
-    'Showing': 'Đang hiển thị',
-    'type to narrow results': 'gõ để lọc thêm',
-    'books match': 'sách phù hợp',
-    'Done': 'Xong',
-    'In My Library': 'Trong thư viện của tôi',
-    'Shared Library': 'Thư viện chung',
-    'Add to Shared Library': 'Thêm vào thư viện chung',
-    'Add to My Library': 'Thêm vào thư viện của tôi',
-    'Remove from My Library': 'Gỡ khỏi thư viện của tôi',
-    'Shelf': 'Giá sách',
-    'Convert Format': 'Chuyển đổi định dạng',
-    'Upload New Cover': 'Tải ảnh bìa mới',
-    'Read Book': 'Đọc',
-    'Resume': 'Đọc tiếp',
-    'Catalog & Tags': 'Danh mục & Tag',
-    'Categories / Tags': 'Thể loại / Tag',
-    'Add': 'Thêm',
-    'Save': 'Lưu',
-    'Books': 'Sách',
-  },
-};
+const RTL_LOCALES = new Set(['ar', 'he', 'fa', 'ur']);
+
+export function normalizeLocale(loc?: string): string {
+  const clean = (loc || '').trim().replace(/-/g, '_');
+  if (!clean) return 'en';
+  const lower = clean.toLowerCase();
+  if (lower === 'en' || lower.startsWith('en_')) return 'en';
+  if (['zh', 'zh_cn', 'zh_sg', 'zh_hans', 'zh_hans_cn', 'zh_hans_sg'].includes(lower)) return 'zh_Hans_CN';
+  if (['zh_tw', 'zh_hk', 'zh_mo', 'zh_hant', 'zh_hant_tw', 'zh_hant_hk'].includes(lower)) return 'zh_Hant_TW';
+  if (lower === 'pt_br') return 'pt_BR';
+  if (lower === 'pt' || lower === 'pt_pt') return 'pt';
+  if (['nb', 'nn', 'nb_no', 'nn_no', 'no_no'].includes(lower)) return 'no';
+  if (SUPPORTED_LOCALES.some((l) => l.code === clean)) return clean;
+  const base = lower.split('_')[0];
+  const baseMatch = SUPPORTED_LOCALES.find((l) => l.code.toLowerCase() === base);
+  return baseMatch ? baseMatch.code : clean;
+}
+
+export function isRtlLocale(loc?: string): boolean {
+  const base = normalizeLocale(loc).toLowerCase().split('_')[0];
+  return RTL_LOCALES.has(base);
+}
+
+// Lazy-loaded supplemental SPA dictionaries (one small chunk per locale).
+const EXTRA_LOADERS = import.meta.glob<{ default: Record<string, string> }>('./locales/*.json');
 
 export const i18nState = $state<{
   locale: string;
   entries: Record<string, string>;
   lower: Record<string, string>;
+  extra: Record<string, string>;
+  extraLower: Record<string, string>;
 }>({
   locale: 'en',
   entries: {},
   lower: {},
+  extra: {},
+  extraLower: {},
 });
 
+function applyDocumentLocale(code: string) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = code.replace(/_/g, '-');
+  document.documentElement.dir = isRtlLocale(code) ? 'rtl' : 'ltr';
+}
+
+async function loadExtraDict(code: string): Promise<Record<string, string>> {
+  const path = `./locales/${code}.json`;
+  const loader = EXTRA_LOADERS[path];
+  if (!loader) return {};
+  try {
+    const mod = await loader();
+    return mod.default || {};
+  } catch {
+    return {};
+  }
+}
+
+let loadSeq = 0;
+
 export async function loadLocale(loc?: string) {
-  const code = (loc || 'en').trim() || 'en';
+  const seq = ++loadSeq;
+  const code = normalizeLocale(loc);
   if (code === 'en') {
+    if (seq !== loadSeq) return;
     i18nState.locale = 'en';
     i18nState.entries = {};
     i18nState.lower = {};
-    if (typeof document !== 'undefined') document.documentElement.lang = 'en';
+    i18nState.extra = {};
+    i18nState.extraLower = {};
+    applyDocumentLocale('en');
     return;
   }
-  try {
-    const map = await api.i18n(code);
-    const lower: Record<string, string> = {};
-    for (const [k, v] of Object.entries(map)) {
-      if (v && !(k.toLowerCase() in lower)) lower[k.toLowerCase()] = v;
-    }
-    i18nState.locale = code;
-    i18nState.entries = map;
-    i18nState.lower = lower;
-    if (typeof document !== 'undefined') document.documentElement.lang = code;
-  } catch {
-    i18nState.locale = code;
-    i18nState.entries = {};
-    i18nState.lower = {};
+  const [map, extra] = await Promise.all([
+    api.i18n(code).catch(() => ({} as Record<string, string>)),
+    loadExtraDict(code),
+  ]);
+  if (seq !== loadSeq) return;
+
+  const lower: Record<string, string> = {};
+  for (const [k, v] of Object.entries(map)) {
+    if (v && !(k.toLowerCase() in lower)) lower[k.toLowerCase()] = v;
   }
+  const extraLower: Record<string, string> = {};
+  for (const [k, v] of Object.entries(extra)) {
+    if (v && !(k.toLowerCase() in extraLower)) extraLower[k.toLowerCase()] = v;
+  }
+
+  i18nState.locale = code;
+  i18nState.entries = map;
+  i18nState.lower = lower;
+  i18nState.extra = extra;
+  i18nState.extraLower = extraLower;
+  applyDocumentLocale(code);
 }
 
 export function tr(key: string): string {
   if (i18nState.locale === 'en') return key;
+  const extra = i18nState.extra[key];
   const direct = i18nState.entries[key];
-  if (direct) return direct;
-  const extra = EXTRA_DICT[i18nState.locale]?.[key];
-  if (extra) return extra;
-  const ci = i18nState.lower[key.toLowerCase()];
+  // Prefer supplemental SPA dict when .po is missing OR contains an untranslated English stub.
+  if (extra && (!direct || direct === key)) return extra;
+  if (direct && direct !== key) return direct;
+  const kl = key.toLowerCase();
+  const extraCi = i18nState.extraLower[kl];
+  const ci = i18nState.lower[kl];
+  if (extraCi && (!ci || ci.toLowerCase() === kl)) return extraCi;
   if (ci) return ci;
+  if (extra) return extra;
+  if (extraCi) return extraCi;
+  if (direct) return direct;
   return key;
 }

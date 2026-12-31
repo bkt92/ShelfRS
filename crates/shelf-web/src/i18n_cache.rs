@@ -11,7 +11,7 @@ static CATALOGS: Lazy<RwLock<HashMap<String, Arc<Catalog>>>> =
 
 /// Load and cache a gettext `.po` catalog from `cps/translations/<locale>/LC_MESSAGES/messages.po`.
 pub fn catalog_for_locale(locale: &str) -> Arc<Catalog> {
-    let key = locale.trim().replace('-', "_");
+    let key = shelf_core::i18n::normalize_locale(locale);
     if key.is_empty() || key == "en" {
         return Arc::new(Catalog::default());
     }

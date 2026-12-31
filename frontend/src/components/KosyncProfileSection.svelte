@@ -116,7 +116,7 @@
 </script>
 
 {#if loading && !info}
-  <div class="{embedded ? '' : 'pt-4 border-t sr-border'} text-xs sr-muted">Loading KOReader Sync…</div>
+  <div class="{embedded ? '' : 'pt-4 border-t sr-border'} text-xs sr-muted">{tr('Loading KOReader Sync…')}</div>
 {:else if info}
   <div class="{embedded ? '' : 'pt-4 border-t sr-border'} space-y-4 text-sm">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -148,11 +148,11 @@
     <div class="rounded-xl bg-stone-50 dark:bg-stone-800/70 p-3 text-xs space-y-1.5 font-mono">
       <div class="flex items-center justify-between gap-2">
         <span class="truncate"><span class="text-stone-500">Sync URL:</span> {info.server_url}</span>
-        <button type="button" onclick={() => copy(info!.server_url, 'URL')} class="font-sans text-[11px] text-orange-800 dark:text-amber-400 hover:underline shrink-0">Copy</button>
+        <button type="button" onclick={() => copy(info!.server_url, 'URL')} class="font-sans text-[11px] text-orange-800 dark:text-amber-400 hover:underline shrink-0">{tr('Copy')}</button>
       </div>
       <div class="flex items-center justify-between gap-2">
-        <span class="truncate"><span class="text-stone-500">Username:</span> {info.username}</span>
-        <button type="button" onclick={() => copy(info!.username, 'username')} class="font-sans text-[11px] text-orange-800 dark:text-amber-400 hover:underline shrink-0">Copy</button>
+        <span class="truncate"><span class="text-stone-500">{tr('Username')}:</span> {info.username}</span>
+        <button type="button" onclick={() => copy(info!.username, 'username')} class="font-sans text-[11px] text-orange-800 dark:text-amber-400 hover:underline shrink-0">{tr('Copy')}</button>
       </div>
     </div>
 
@@ -181,7 +181,7 @@
           </div>
           <div class="flex items-center justify-between gap-2 font-mono bg-white dark:bg-stone-900 rounded-lg px-2.5 py-1.5 border border-emerald-200 dark:border-emerald-800">
             <span>{createdSecret.password}</span>
-            <button type="button" onclick={() => copy(createdSecret!.password, 'password')} class="font-sans text-orange-800 dark:text-amber-400 hover:underline">Copy</button>
+            <button type="button" onclick={() => copy(createdSecret!.password, 'password')} class="font-sans text-orange-800 dark:text-amber-400 hover:underline">{tr('Copy')}</button>
           </div>
         </div>
       {/if}
@@ -194,8 +194,8 @@
                 {#if editingId === d.id}
                   <div class="flex gap-1.5">
                     <input bind:value={editingName} class="px-2 py-0.5 text-xs rounded border border-stone-300 dark:border-stone-700 bg-transparent" />
-                    <button type="button" onclick={() => saveRename(d.id)} class="text-orange-800 hover:underline">Save</button>
-                    <button type="button" onclick={() => (editingId = null)} class="text-stone-400 hover:underline">Cancel</button>
+                    <button type="button" onclick={() => saveRename(d.id)} class="text-orange-800 hover:underline">{tr('Save')}</button>
+                    <button type="button" onclick={() => (editingId = null)} class="text-stone-400 hover:underline">{tr('Cancel')}</button>
                   </div>
                 {:else}
                   <div class="font-medium truncate">{d.name}</div>

@@ -203,9 +203,14 @@
       <button
         type="button"
         onclick={() => { if (isAdmin && onOpenAdminDuplicates) onOpenAdminDuplicates(); }}
-        class="text-left rounded-2xl p-4 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 {isAdmin && data.library.duplicates.duplicates > 0 ? 'hover:border-amber-400 cursor-pointer' : 'cursor-default'} transition"
+        class="text-left rounded-2xl p-4 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 {isAdmin && onOpenAdminDuplicates ? (data.library.duplicates.duplicates > 0 ? 'hover:border-amber-400 cursor-pointer' : 'hover:border-[var(--sr-accent)] cursor-pointer') : 'cursor-default'} transition"
       >
-        <div class="text-xs text-stone-500">{tr('Duplicates')}</div>
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs text-stone-500">{tr('Duplicates')}</span>
+          {#if isAdmin && onOpenAdminDuplicates}
+            <span class="text-[10px] font-semibold text-[var(--sr-accent-text)]">{tr('Manage')} →</span>
+          {/if}
+        </div>
         <div class="text-2xl font-bold mt-1 {data.library.duplicates.duplicates > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}">
           {data.library.duplicates.duplicates}
         </div>

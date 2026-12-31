@@ -197,9 +197,9 @@
     <div class="px-5 py-3.5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 font-semibold">
         <Icons name="search" class="w-4 h-4 text-orange-800 dark:text-amber-400" />
-        <span>Fetch Metadata — {book.title}</span>
+        <span>{tr('Fetch Metadata')} — {book.title}</span>
       </div>
-      <button type="button" onclick={onClose} class="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close">
+      <button type="button" onclick={onClose} class="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800" aria-label={tr('Close')}>
         <Icons name="x" class="w-4 h-4" />
       </button>
     </div>
@@ -223,11 +223,11 @@
       </select>
       <label class="inline-flex items-center gap-1.5 text-xs sr-muted px-2 cursor-pointer" title="Automatically try configured fallback providers if this source fails or returns empty">
         <input type="checkbox" bind:checked={allowFallback} class="sr-accent-check rounded" />
-        <span>Fallback</span>
+        <span>{tr('Fallback')}</span>
       </label>
       <input
         bind:value={query}
-        placeholder="Search title, author, or ISBN…"
+        placeholder={tr('Search title, author, or ISBN…')}
         class="flex-1 min-w-[200px] px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
       />
       <button
@@ -235,7 +235,7 @@
         disabled={loading}
         class="px-4 py-2 text-sm font-medium rounded-lg bg-orange-800 dark:bg-amber-600 text-white hover:bg-orange-900 dark:hover:bg-amber-700 disabled:opacity-50"
       >
-        {loading ? 'Searching…' : 'Search'}
+        {loading ? tr('Searching…') : tr('Search')}
       </button>
       {#if book.authors?.length}
         <button
@@ -243,7 +243,7 @@
           onclick={() => { query = `${book.title} ${book.authors[0].name}`; void doSearch(); }}
           class="px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800"
         >
-          + Author
+          + {tr('Author')}
         </button>
       {/if}
     </form>
@@ -259,7 +259,7 @@
       <!-- Left: Results list -->
       <div class="md:col-span-5 border-b md:border-b-0 md:border-r border-stone-200 dark:border-stone-800 overflow-y-auto divide-y divide-stone-200 dark:divide-stone-800">
         {#if loading}
-          <div class="p-8 text-center text-sm text-stone-500">Searching metadata providers…</div>
+          <div class="p-8 text-center text-sm text-stone-500">{tr('Searching metadata providers…')}</div>
         {:else}
           {#each results as m (`${m.source}-${m.id}`)}
             <button
@@ -276,7 +276,7 @@
               </div>
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="text-sm font-semibold line-clamp-2 leading-snug">{m.title}</div>
-                <div class="text-xs text-stone-500 truncate">{m.authors.join(', ') || 'Unknown author'}</div>
+                <div class="text-xs text-stone-500 truncate">{m.authors.join(', ') || tr('Unknown Author')}</div>
                 <div class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]">
                   <span class="px-1.5 py-0.5 rounded bg-orange-100 text-orange-900 dark:bg-amber-950/50 dark:text-amber-300 font-medium">{m.source}</span>
                   {#if m.published_date}<span class="text-stone-500">{m.published_date}</span>{/if}
@@ -286,7 +286,7 @@
             </button>
           {:else}
             {#if !error}
-              <div class="p-8 text-center text-sm text-stone-500">Enter a query and click Search.</div>
+              <div class="p-8 text-center text-sm text-stone-500">{tr('Enter a query and click Search.')}</div>
             {/if}
           {/each}
         {/if}
@@ -296,7 +296,7 @@
       <div class="md:col-span-7 overflow-y-auto p-5 space-y-3 text-xs">
         {#if !selected}
           <div class="h-full flex items-center justify-center text-stone-400 text-sm py-12">
-            Select a result on the left to preview &amp; choose fields.
+            {tr('Select a result on the left to preview & choose fields.')}
           </div>
         {:else}
           <div class="flex gap-4">
@@ -304,7 +304,7 @@
               <label class="shrink-0 space-y-1.5 cursor-pointer">
                 <img src={selected.cover} alt={selected.title} class="w-24 h-36 object-cover rounded-lg shadow border border-stone-200 dark:border-stone-700" />
                 {#if canUploadCover}
-                  <div class="flex items-center gap-1.5 justify-center"><input type="checkbox" bind:checked={picks.cover} class="accent-orange-800 dark:accent-amber-500" /> <span>Cover</span></div>
+                  <div class="flex items-center gap-1.5 justify-center"><input type="checkbox" bind:checked={picks.cover} class="accent-orange-800 dark:accent-amber-500" /> <span>{tr('Cover')}</span></div>
                 {/if}
               </label>
             {/if}
@@ -312,7 +312,7 @@
               <label class="flex items-start gap-2 cursor-pointer">
                 <input type="checkbox" bind:checked={picks.title} disabled={!selected.title} class="mt-0.5 accent-orange-800 dark:accent-amber-500" />
                 <div>
-                  <div class="text-[10px] uppercase text-stone-400 font-semibold">Title</div>
+                  <div class="text-[10px] uppercase text-stone-400 font-semibold">{tr('Title')}</div>
                   <div class="text-sm font-bold">{selected.title}</div>
                   {#if book.title && book.title !== selected.title}<div class="text-stone-400 line-through">{book.title}</div>{/if}
                 </div>
@@ -320,14 +320,14 @@
               <label class="flex items-start gap-2 cursor-pointer">
                 <input type="checkbox" bind:checked={picks.authors} disabled={!selected.authors?.length} class="mt-0.5 accent-orange-800 dark:accent-amber-500" />
                 <div>
-                  <div class="text-[10px] uppercase text-stone-400 font-semibold">Authors</div>
+                  <div class="text-[10px] uppercase text-stone-400 font-semibold">{tr('Authors')}</div>
                   <div class="font-medium">{selected.authors.join(', ') || '—'}</div>
                 </div>
               </label>
               <label class="flex items-start gap-2 cursor-pointer">
                 <input type="checkbox" bind:checked={picks.publisher} disabled={!selected.publisher} class="mt-0.5 accent-orange-800 dark:accent-amber-500" />
                 <div>
-                  <div class="text-[10px] uppercase text-stone-400 font-semibold">Publisher</div>
+                  <div class="text-[10px] uppercase text-stone-400 font-semibold">{tr('Publisher')}</div>
                   <div>{selected.publisher || '—'} {selected.published_date ? `(${selected.published_date})` : ''}</div>
                 </div>
               </label>

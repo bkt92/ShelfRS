@@ -18,6 +18,7 @@
   import UploadModal from './components/UploadModal.svelte';
   import AdminPanel from './components/AdminPanel.svelte';
   import ProfilePanel from './components/ProfilePanel.svelte';
+  import LanguageMenu from './components/LanguageMenu.svelte';
   import FoliateReader from './components/FoliateReader.svelte';
   import LibrariesReviewModal from './components/LibrariesReviewModal.svelte';
   import FilterPanel from './components/FilterPanel.svelte';
@@ -137,15 +138,78 @@
   let sortField = $state<SortField>('added');
   let sortDir = $state<SortDir>('desc');
   let sort = $derived(encodeSort(sortField, sortDir));
+  let perPageMode = $state<'rows' | 'fixed'>('rows');
+  let rowsPerPage = $state<number>(4);
   let perPageOverride = $state<number | null>(null);
+  let gridCols = $state<number>(detectGridCols());
+  let gridResizeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function detectGridCols(): number {
+    if (typeof window === 'undefined') return 5;
+    const w = window.innerWidth;
+    if (w >= 1536) return 7;
+    if (w >= 1280) return 6;
+    if (w >= 1024) return 5;
+    if (w >= 768) return 4;
+    if (w >= 640) return 3;
+    return 1;
+  }
+
+  function calcFlexPerPage(cols: number, rows: number): number {
+    if (cols <= 1) return Math.max(8, rows * 3);
+    return Math.min(200, Math.max(1, cols * rows));
+  }
+
   const defaultPerPage = $derived(
     info?.books_per_page ? Math.max(1, Math.min(200, Math.round(info.books_per_page))) : 24
   );
-  const perPage = $derived(perPageOverride ?? defaultPerPage);
+  const perPage = $derived.by(() => {
+    if (perPageMode === 'fixed' || perPageOverride !== null) {
+      return perPageOverride ?? defaultPerPage;
+    }
+    if (viewMode === 'table') return defaultPerPage;
+    return calcFlexPerPage(gridCols, rowsPerPage);
+  });
+  const rowOptions = [3, 4, 5, 6];
   const perPageOptions = $derived.by(() => {
     const s = new Set([12, 24, 48, 96, defaultPerPage]);
     return [...s].sort((a, b) => a - b);
   });
+  const perPageSelectValue = $derived(
+    perPageMode === 'rows' && perPageOverride === null ? `rows:${rowsPerPage}` : `fixed:${perPage}`
+  );
+
+  function observeGridCols(node: HTMLElement) {
+    const measure = () => {
+      const style = getComputedStyle(node);
+      const tracks = style.gridTemplateColumns.trim();
+      if (!tracks || tracks === 'none') return;
+      const count = tracks.split(/\s+/).filter(Boolean).length;
+      if (count < 1 || count === gridCols) return;
+      const prevPerPage = perPage;
+      const firstIndex = (page - 1) * prevPerPage;
+      gridCols = count;
+      if (perPageMode === 'rows' && perPageOverride === null && viewMode === 'grid' && user) {
+        if (gridResizeTimer) clearTimeout(gridResizeTimer);
+        gridResizeTimer = setTimeout(() => {
+          const nextPerPage = calcFlexPerPage(gridCols, rowsPerPage);
+          if (nextPerPage !== prevPerPage) {
+            page = Math.max(1, Math.floor(firstIndex / nextPerPage) + 1);
+            void loadCatalog();
+          }
+        }, 200);
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(node);
+    return {
+      destroy() {
+        ro.disconnect();
+        if (gridResizeTimer) clearTimeout(gridResizeTimer);
+      },
+    };
+  }
   let filters = $state<CatalogFilters>({ ...EMPTY_FILTERS });
   let showFilters = $state(false);
   let filterAuthors = $state<FacetItem[]>([]);
@@ -276,8 +340,10 @@
         CATALOG_PREF_KEY,
         JSON.stringify({
           sort,
+          perPageMode,
+          rowsPerPage,
           perPage: perPageOverride,
-          perPageCustom: perPageOverride !== null,
+          perPageCustom: perPageMode === 'fixed' && perPageOverride !== null,
           viewMode,
           filters,
         })
@@ -295,9 +361,20 @@
         sortField = d.field;
         sortDir = d.dir;
       }
-      if (p.perPageCustom === true && typeof p.perPage === 'number' && p.perPage >= 1 && p.perPage <= 200) {
+      if (typeof p.rowsPerPage === 'number' && p.rowsPerPage >= 1 && p.rowsPerPage <= 20) {
+        rowsPerPage = Math.round(p.rowsPerPage);
+      }
+      if (p.perPageMode === 'fixed' && typeof p.perPage === 'number' && p.perPage >= 1 && p.perPage <= 200) {
+        perPageMode = 'fixed';
+        perPageOverride = Math.round(p.perPage);
+      } else if (p.perPageMode === 'rows') {
+        perPageMode = 'rows';
+        perPageOverride = null;
+      } else if (p.perPageCustom === true && typeof p.perPage === 'number' && p.perPage >= 1 && p.perPage <= 200) {
+        perPageMode = 'fixed';
         perPageOverride = Math.round(p.perPage);
       } else {
+        perPageMode = 'rows';
         perPageOverride = null;
       }
       if (p.viewMode === 'grid' || p.viewMode === 'table') viewMode = p.viewMode;
@@ -391,7 +468,7 @@
   let kosyncPassword = $state('');
   let loginUser = $state('');
   let loginPass = $state('');
-  type AdminTab = 'overview' | 'stats' | 'server' | 'ui' | 'features' | 'mail' | 'security' | 'access' | 'schedule' | 'db' | 'users' | 'libraries' | 'taxonomy' | 'metadata' | 'reader' | 'perf' | 'tasks' | 'logs';
+  type AdminTab = 'overview' | 'stats' | 'server' | 'ui' | 'features' | 'mail' | 'security' | 'access' | 'schedule' | 'db' | 'users' | 'libraries' | 'taxonomy' | 'duplicates' | 'metadata' | 'reader' | 'perf' | 'tasks' | 'logs';
   let ftsMode = $state(false);
   let ftsHits = $state<{ book_id: number; title: string; authors: string; snippet: string }[]>([]);
   let ftsLoading = $state(false);
@@ -577,6 +654,7 @@
     }
     if (typeof newBooksPerPage === 'number' && newBooksPerPage >= 1) {
       perPageOverride = null;
+      perPageMode = 'rows';
       if (info) info = { ...info, books_per_page: newBooksPerPage };
       page = 1;
       saveCatalogPrefs();
@@ -618,6 +696,7 @@
       case 'users': return '/admin/usertable';
       case 'libraries': return '/admin/libraries';
       case 'taxonomy': return '/admin/taxonomy';
+      case 'duplicates': return '/admin/duplicates';
       case 'metadata': return '/admin/metadata';
       case 'reader': return '/admin/reader';
       case 'perf': return '/admin/perf';
@@ -658,6 +737,7 @@
     if (p === '/admin/usertable' || p.startsWith('/admin/user/')) { adminTab = 'users'; section = 'admin'; return; }
     if (p === '/admin/libraries') { adminTab = 'libraries'; section = 'admin'; return; }
     if (p === '/admin/taxonomy') { adminTab = 'taxonomy'; section = 'admin'; return; }
+    if (p === '/admin/duplicates') { adminTab = 'duplicates'; section = 'admin'; return; }
     if (p === '/admin/metadata') { adminTab = 'metadata'; section = 'admin'; return; }
     if (p === '/admin/reader') { adminTab = 'reader'; section = 'admin'; return; }
     if (p === '/admin/perf') { adminTab = 'perf'; section = 'admin'; return; }
@@ -752,6 +832,24 @@
     }
   }
 
+  async function switchUiLocale(code: string) {
+    try { localStorage.setItem('shelfrs_locale', code); } catch {}
+    await loadLocale(code);
+    if (user && isLoggedIn && user.locale !== code) {
+      try {
+        const res = await api.updateProfile({
+          email: user.email || '',
+          kindle_mail: user.kindle_mail || '',
+          locale: code,
+          default_language: user.default_language || '',
+        });
+        user = res.user;
+      } catch {
+        // Keep instant client-side switch even if profile save fails
+      }
+    }
+  }
+
   async function boot() {
     loading = true;
     try {
@@ -787,7 +885,8 @@
                 : themeModeFromNumber(b.info.theme);
         applyThemeMode(mode, false);
       }
-      await loadLocale(b.user?.locale || b.info.default_locale);
+      const savedLocale = (() => { try { return localStorage.getItem('shelfrs_locale'); } catch { return null; } })();
+      await loadLocale((b.user && !hasRole(b.user, ROLE.ANONYMOUS) ? b.user.locale : null) || savedLocale || b.info.default_locale);
       await applyRouteFromLocation();
     } catch (e) {
       notify('error', e instanceof Error ? e.message : 'Failed connecting to server');
@@ -1028,6 +1127,57 @@
     }
   }
 
+  async function applyQuickFacetFilter(patch: {
+    authorIds?: string[];
+    tagIds?: string[];
+    seriesIds?: string[];
+    publisherIds?: string[];
+    languageCode?: string;
+  }) {
+    await loadFilterOptions();
+    const nextFilters: CatalogFilters = { ...EMPTY_FILTERS };
+    if (patch.authorIds?.length) nextFilters.authorIds = [...patch.authorIds];
+    if (patch.tagIds?.length) nextFilters.tagIds = [...patch.tagIds];
+    if (patch.seriesIds?.length) nextFilters.seriesIds = [...patch.seriesIds];
+    if (patch.publisherIds?.length) nextFilters.publisherIds = [...patch.publisherIds];
+    if (patch.languageCode) {
+      const codeLower = patch.languageCode.trim().toLowerCase();
+      let match = filterLanguages.find(
+        (l) =>
+          (l.code && l.code.trim().toLowerCase() === codeLower) ||
+          l.name.trim().toLowerCase() === codeLower
+      );
+      if (!match) {
+        try {
+          filterLanguages = await api.facets('languages');
+          match = filterLanguages.find(
+            (l) =>
+              (l.code && l.code.trim().toLowerCase() === codeLower) ||
+              l.name.trim().toLowerCase() === codeLower
+          );
+        } catch {}
+      }
+      if (match) {
+        nextFilters.languageIds = [String(match.id)];
+      } else {
+        notify('info', tr('Language filter not available for this code'));
+        return;
+      }
+    }
+    filters = nextFilters;
+    activeFacet = null;
+    activeBook = null;
+    search = '';
+    ftsHits = [];
+    section = 'books';
+    page = 1;
+    showFilters = false;
+    saveCatalogPrefs();
+    pushUrl('/');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    await loadCatalog();
+  }
+
   function closeBookView() {
     activeBook = null;
     const target = returnSection === 'book' ? 'books' : returnSection;
@@ -1213,6 +1363,7 @@
           </div>
         </div>
         <div class="flex items-center gap-1">
+          <LanguageMenu compact onSelect={switchUiLocale} />
           <button
             onclick={() => applyEink(!einkMode, true)}
             class="eink-btn-border px-2 py-1.5 rounded-lg text-[11px] font-semibold border border-[#e5dccd] dark:border-[#312b24] {einkMode ? 'sr-chip-active' : 'hover:bg-[#f4eee4] dark:hover:bg-[#2a241d]'}"
@@ -1355,6 +1506,8 @@
             </button>
           {/if}
 
+          <LanguageMenu onSelect={switchUiLocale} />
+
           <button
             onclick={() => applyEink(!einkMode, true)}
             class="hidden sm:inline-flex items-center justify-center p-2 rounded-xl border transition {einkMode ? 'sr-chip-active border-transparent' : 'border-transparent text-[#554c41] dark:text-[#b9ae9e] hover:bg-[#e5dccd]/60 dark:hover:bg-[#312b24]'}"
@@ -1407,7 +1560,7 @@
       {/if}
 
       <!-- Sidebar -->
-      <aside class="fixed lg:sticky top-14 z-40 h-[calc(100vh-3.5rem)] w-64 sm:w-60 shrink-0 overflow-y-auto border-r sr-sidebar p-3 space-y-5 transition-transform lg:translate-x-0 {sidebarOpen ? 'translate-x-0' : '-translate-x-full'}">
+      <aside class="fixed lg:sticky top-14 z-40 h-[calc(100vh-3.5rem)] w-64 sm:w-60 shrink-0 overflow-y-auto border-e sr-sidebar p-3 space-y-5 transition-transform lg:translate-x-0 {sidebarOpen ? 'translate-x-0' : 'max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full'}">
         {#if libraries.length > 0 && isLoggedIn}
           <div bind:this={libSwitcherEl} class="relative pb-3.5 border-b border-[#e5dccd] dark:border-[#312b24]">
             <div class="px-1.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6c6255] dark:text-[#a69c8e]">
@@ -1649,7 +1802,13 @@
             onThemeModeChange={(m) => applyThemeMode(m, true)}
             onEinkChange={(val) => applyEink(val, true)}
             onPerPageChange={(val) => {
-              perPageOverride = val;
+              if (val === null) {
+                perPageMode = 'rows';
+                perPageOverride = null;
+              } else {
+                perPageMode = 'fixed';
+                perPageOverride = val;
+              }
               page = 1;
               saveCatalogPrefs();
             }}
@@ -1678,12 +1837,18 @@
             isArchived={archivedIds.has(activeBook.id)}
             mailConfigured={!!info?.mail_configured}
             defaultConvertEngine={info?.default_convert_engine || 'auto'}
+            {activeLibraryId}
             onClose={closeBookView}
             onChanged={refreshAfterChange}
             onRead={(bk, fmt) => {
               readerReturnToBook = bk;
               activeReader = { bookId: bk.id, format: fmt, title: bk.title };
               pushUrl(`/read/${bk.id}/${fmt}`);
+            }}
+            onApplyFilter={(patch) => void applyQuickFacetFilter(patch)}
+            onOpenBook={(bk) => {
+              void openBook(bk);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             {notify}
           />
@@ -1809,7 +1974,7 @@
                   <select
                     value={sortField}
                     onchange={(e) => changeSortField((e.currentTarget as HTMLSelectElement).value as SortField)}
-                    aria-label="Sort books by"
+                    aria-label={tr('Sort books by')}
                     class="py-1.5 pr-1.5 text-xs font-medium text-[#1f1c18] dark:text-[#ede7dc] bg-transparent focus:outline-none cursor-pointer"
                   >
                     <option value="added" class="bg-[#fffdf9] dark:bg-[#1f1c19]">{tr('Date Added')}</option>
@@ -1826,8 +1991,8 @@
                 <button
                   type="button"
                   onclick={toggleSortDir}
-                  title={sortDir === 'asc' ? SORT_CONFIG[sortField].ascHint : SORT_CONFIG[sortField].descHint}
-                  aria-label={sortDir === 'asc' ? SORT_CONFIG[sortField].ascHint : SORT_CONFIG[sortField].descHint}
+                  title={sortDir === 'asc' ? tr(SORT_CONFIG[sortField].ascHint) : tr(SORT_CONFIG[sortField].descHint)}
+                  aria-label={sortDir === 'asc' ? tr(SORT_CONFIG[sortField].ascHint) : tr(SORT_CONFIG[sortField].descHint)}
                   class="px-2.5 border-l border-[#e5dccd] dark:border-[#312b24] text-xs font-semibold text-[#9a3412] dark:text-[#fbbf24] hover:bg-[#f5e6d8] dark:hover:bg-[#312316] transition flex items-center gap-1"
                 >
                   {#if sortField === 'random'}
@@ -1835,29 +2000,46 @@
                   {:else}
                     <span>{sortDir === 'asc' ? '↑' : '↓'}</span>
                     <span class="hidden md:inline text-[10px] font-medium text-[#6c6255] dark:text-[#a69c8e]">
-                      {sortDir === 'asc' ? SORT_CONFIG[sortField].ascHint : SORT_CONFIG[sortField].descHint}
+                      {sortDir === 'asc' ? tr(SORT_CONFIG[sortField].ascHint) : tr(SORT_CONFIG[sortField].descHint)}
                     </span>
                   {/if}
                 </button>
               </div>
 
-              <!-- Books per page -->
+              <!-- Flexible Rows / Fixed Books per page -->
               <select
-                value={perPage}
+                value={perPageSelectValue}
                 onchange={(e) => {
-                  const chosen = Number((e.currentTarget as HTMLSelectElement).value);
-                  perPageOverride = chosen === defaultPerPage ? null : chosen;
+                  const val = (e.currentTarget as HTMLSelectElement).value;
+                  if (val.startsWith('rows:')) {
+                    perPageMode = 'rows';
+                    rowsPerPage = Number(val.slice(5)) || 4;
+                    perPageOverride = null;
+                  } else if (val.startsWith('fixed:')) {
+                    const n = Number(val.slice(6)) || defaultPerPage;
+                    perPageMode = 'fixed';
+                    perPageOverride = n;
+                  }
                   page = 1;
                   saveCatalogPrefs();
                   void loadCatalog();
                 }}
-                aria-label="Books per page"
-                title={perPageOverride === null ? `Books per page (system default: ${defaultPerPage})` : `Books per page (custom override; default: ${defaultPerPage})`}
-                class="hidden sm:block px-2 py-1.5 text-xs rounded-xl border border-[#d3c6b2] dark:border-[#463d33] bg-[#fffdf9] dark:bg-[#1f1c19] text-[#3a332a] dark:text-[#ede7dc] cursor-pointer"
+                aria-label={tr('Books per page')}
+                title={perPageMode === 'rows'
+                  ? `${tr('Flexible (Rows)')}: ${rowsPerPage} ${tr('rows')} × ${gridCols} = ${perPage} / ${tr('page')}`
+                  : `${tr('Fixed (Books)')}: ${perPage} / ${tr('page')} (${tr('default')}: ${defaultPerPage})`}
+                class="px-2 py-1.5 text-xs rounded-xl border border-[#d3c6b2] dark:border-[#463d33] bg-[#fffdf9] dark:bg-[#1f1c19] text-[#3a332a] dark:text-[#ede7dc] cursor-pointer"
               >
-                {#each perPageOptions as n}
-                  <option value={n}>{n} / page{n === defaultPerPage ? ' (default)' : ''}</option>
-                {/each}
+                <optgroup label={tr('Flexible (Rows)')}>
+                  {#each rowOptions as r}
+                    <option value={`rows:${r}`}>{r} {tr('rows')} ({calcFlexPerPage(gridCols, r)})</option>
+                  {/each}
+                </optgroup>
+                <optgroup label={tr('Fixed (Books)')}>
+                  {#each perPageOptions as n}
+                    <option value={`fixed:${n}`}>{n} / {tr('page')}{n === defaultPerPage ? ` (${tr('default')})` : ''}</option>
+                  {/each}
+                </optgroup>
               </select>
 
               <div class="inline-flex rounded-xl border border-[#d3c6b2] dark:border-[#463d33] overflow-hidden bg-[#fffdf9] dark:bg-[#1f1c19]">
@@ -1913,10 +2095,14 @@
               </div>
             </div>
           {:else if viewMode === 'grid'}
-            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4">
+            <div
+              use:observeGridCols
+              class="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4"
+            >
               {#each books as b (b.id)}
                 {@const readFmt = canView ? preferredReadFormat(b) : null}
-                <div class="group relative rounded-xl book-card hover:-translate-y-0.5 overflow-hidden flex flex-col">
+                {@const prog = Math.min(100, Math.round(readingProgress[String(b.id)] || 0))}
+                <div class="group relative rounded-xl book-card hover:-translate-y-0.5 overflow-hidden flex flex-row sm:flex-col">
                   {#if isLoggedIn}
                     <input
                       type="checkbox"
@@ -1929,47 +2115,71 @@
                   {#if readIds.has(b.id)}
                     <span class="eink-read-badge absolute top-2 right-2 z-10 px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-emerald-700 text-white shadow-xs">{tr('Read')}</span>
                   {/if}
-                  <button onclick={() => openBook(b)} class="w-full text-left block flex-1">
-                    <div class="book-cover-frame bg-[#efe7da] dark:bg-[#2a241d]">
+                  <button
+                    onclick={() => openBook(b)}
+                    class="w-20 sm:w-full shrink-0 text-left block focus:outline-none"
+                    aria-label={b.title}
+                  >
+                    <div class="book-cover-frame h-full sm:h-auto bg-[#efe7da] dark:bg-[#2a241d]">
                       <img
                         src="/cover/{b.id}"
                         alt={b.title}
                         loading="lazy"
                         decoding="async"
-                        class="w-full cover-aspect object-cover"
+                        class="w-full h-full sm:h-auto cover-aspect object-cover"
                       />
-                      {#if readingProgress[String(b.id)] > 0 && !readIds.has(b.id)}
-                        <div class="eink-progress-overlay absolute bottom-0 inset-x-0 bg-black/60 backdrop-blur-[1px] px-1.5 pt-1 pb-1">
+                      {#if prog > 0 && !readIds.has(b.id)}
+                        <div class="eink-progress-overlay hidden sm:block absolute bottom-0 inset-x-0 bg-black/60 backdrop-blur-[1px] px-1.5 pt-1 pb-1">
                           <div class="flex items-center justify-between text-[9px] font-semibold text-white mb-0.5 leading-none">
-                            <span>{Math.round(readingProgress[String(b.id)])}%</span>
+                            <span>{prog}%</span>
                           </div>
                           <div class="eink-progress-track h-1 rounded-full bg-white/30 overflow-hidden">
-                            <div class="eink-progress-fill h-full rounded-full bg-amber-400" style="width: {Math.min(100, Math.round(readingProgress[String(b.id)]))}%"></div>
+                            <div class="eink-progress-fill h-full rounded-full bg-amber-400" style="width: {prog}%"></div>
                           </div>
                         </div>
                       {/if}
                     </div>
-                    <div class="p-2.5 pb-1.5 space-y-0.5">
-                      <div class="font-editorial text-[13px] sm:text-sm font-semibold leading-snug line-clamp-2" title={b.title}>{b.title}</div>
+                  </button>
+                  <div class="flex-1 min-w-0 flex flex-col justify-between">
+                    <button onclick={() => openBook(b)} class="w-full text-left p-3 sm:p-2.5 sm:pb-1.5 space-y-1 sm:space-y-0.5 flex-1">
+                      <div class="font-editorial text-[14px] sm:text-sm font-semibold leading-snug line-clamp-2 {readIds.has(b.id) ? 'pr-12 sm:pr-0' : ''}" title={b.title}>{b.title}</div>
                       <div class="text-xs text-[#6c6255] dark:text-[#a69c8e] truncate">
                         {b.authors.map((a) => a.name).join(', ') || 'Unknown'}
                       </div>
-                    </div>
-                  </button>
-                  {#if readFmt}
-                    <div class="px-2.5 pb-2.5 pt-1 flex items-center justify-between gap-1.5">
-                      <span class="px-1.5 py-0.5 text-[10px] font-mono uppercase rounded bg-[#f4eee4] dark:bg-[#312b24] text-[#6c6255] dark:text-[#a69c8e] truncate">{readFmt}</span>
-                      <button
-                        type="button"
-                        onclick={(e) => quickReadBook(b, e)}
-                        class="sr-accent-btn inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg shrink-0"
-                        title="{tr('Read in Browser')} ({readFmt.toUpperCase()})"
-                      >
-                        <Icons name="book" class="w-3 h-3" />
-                        <span>{readingProgress[String(b.id)] > 0 && !readIds.has(b.id) ? tr('Resume') : tr('Read Book')}</span>
-                      </button>
-                    </div>
-                  {/if}
+                      {#if b.series || b.rating}
+                        <div class="flex sm:hidden flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                          {#if b.rating}
+                            <span class="text-amber-700 dark:text-amber-400 font-semibold">{'★'.repeat(Math.round(b.rating / 2))}</span>
+                          {/if}
+                          {#if b.series}
+                            <span class="px-1.5 py-0.5 rounded-full sr-badge-accent truncate max-w-[160px]">{b.series.name} #{b.series_index}</span>
+                          {/if}
+                        </div>
+                      {/if}
+                      {#if prog > 0 && !readIds.has(b.id)}
+                        <div class="flex sm:hidden items-center gap-2 pt-1">
+                          <div class="flex-1 h-1.5 rounded-full bg-[#e5dccd] dark:bg-[#312b24] overflow-hidden">
+                            <div class="h-full rounded-full bg-amber-500" style="width: {prog}%"></div>
+                          </div>
+                          <span class="text-[10px] font-semibold sr-muted">{prog}%</span>
+                        </div>
+                      {/if}
+                    </button>
+                    {#if readFmt}
+                      <div class="px-3 sm:px-2.5 pb-2.5 pt-1 flex items-center justify-between gap-1.5">
+                        <span class="px-1.5 py-0.5 text-[10px] font-mono uppercase rounded bg-[#f4eee4] dark:bg-[#312b24] text-[#6c6255] dark:text-[#a69c8e] truncate">{readFmt}</span>
+                        <button
+                          type="button"
+                          onclick={(e) => quickReadBook(b, e)}
+                          class="sr-accent-btn inline-flex items-center gap-1 px-3 sm:px-2.5 py-1.5 sm:py-1 text-xs sm:text-[11px] font-semibold rounded-lg shrink-0"
+                          title="{tr('Read in Browser')} ({readFmt.toUpperCase()})"
+                        >
+                          <Icons name="book" class="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+                          <span>{prog > 0 && !readIds.has(b.id) ? tr('Resume') : tr('Read Book')}</span>
+                        </button>
+                      </div>
+                    {/if}
+                  </div>
                 </div>
               {/each}
             </div>
@@ -2080,23 +2290,23 @@
     <!-- Floating Bulk Action Bar -->
     {#if selectedIds.size > 0}
       <div class="eink-bulk-bar fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] flex flex-wrap items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#1f1c18] text-[#faf7f2] shadow-2xl border border-[#463d33]">
-        <span class="text-sm font-medium pr-1">{selectedIds.size} selected</span>
-        <button onclick={() => runBulk('toggle_read')} class="px-2.5 py-1 text-xs rounded-lg bg-[#312b24] hover:bg-[#463d33]">Toggle Read</button>
-        <button onclick={() => runBulk('toggle_archived')} class="px-2.5 py-1 text-xs rounded-lg bg-[#312b24] hover:bg-[#463d33]">Archive</button>
+        <span class="text-sm font-medium pr-1">{selectedIds.size} {tr('selected')}</span>
+        <button onclick={() => runBulk('toggle_read')} class="px-2.5 py-1 text-xs rounded-lg bg-[#312b24] hover:bg-[#463d33]">{tr('Toggle Read')}</button>
+        <button onclick={() => runBulk('toggle_archived')} class="px-2.5 py-1 text-xs rounded-lg bg-[#312b24] hover:bg-[#463d33]">{tr('Archive')}</button>
         {#if shelves.length > 0}
           <select onchange={(e) => { const id = Number((e.currentTarget as HTMLSelectElement).value); if (id) runBulk('add_to_shelf', { shelf_id: id }); (e.currentTarget as HTMLSelectElement).value = ''; }} class="px-2 py-1 text-xs rounded-lg bg-[#312b24] border border-[#463d33]">
-            <option value="">+ Shelf…</option>
+            <option value="">+ {tr('Shelf')}…</option>
             {#each shelves as s}<option value={s.id}>{s.name}</option>{/each}
           </select>
         {/if}
         {#if hasRole(user, ROLE.EDIT) || isAdmin}
-          <input bind:value={bulkTag} placeholder="Tag…" class="w-24 px-2 py-1 text-xs rounded-lg bg-[#312b24] border border-[#463d33]" />
-          <button onclick={() => bulkTag.trim() && runBulk('add_tag', { value: bulkTag.trim() })} class="sr-accent-btn px-2.5 py-1 text-xs rounded-lg">Add Tag</button>
+          <input bind:value={bulkTag} placeholder={tr('Tag…')} class="w-24 px-2 py-1 text-xs rounded-lg bg-[#312b24] border border-[#463d33]" />
+          <button onclick={() => bulkTag.trim() && runBulk('add_tag', { value: bulkTag.trim() })} class="sr-accent-btn px-2.5 py-1 text-xs rounded-lg">{tr('Add Tag')}</button>
         {/if}
         {#if hasRole(user, ROLE.DELETE_BOOKS) || isAdmin}
-          <button onclick={() => runBulk('delete')} class="px-2.5 py-1 text-xs rounded-lg bg-rose-700 hover:bg-rose-600 text-white">Delete</button>
+          <button onclick={() => runBulk('delete')} class="px-2.5 py-1 text-xs rounded-lg bg-rose-700 hover:bg-rose-600 text-white">{tr('Delete')}</button>
         {/if}
-        <button onclick={() => (selectedIds = new Set())} class="p-1 hover:text-[#d3c6b2]" aria-label="Clear"><Icons name="x" class="w-4 h-4" /></button>
+        <button onclick={() => (selectedIds = new Set())} class="p-1 hover:text-[#d3c6b2]" aria-label={tr('Clear')}><Icons name="x" class="w-4 h-4" /></button>
       </div>
     {/if}
   </div>

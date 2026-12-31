@@ -11,6 +11,7 @@
   import AdminPerfFts from './AdminPerfFts.svelte';
   import AdminMetadata from './AdminMetadata.svelte';
   import AdminTaxonomy from './AdminTaxonomy.svelte';
+  import AdminDuplicates from './AdminDuplicates.svelte';
   import StatsView from './StatsView.svelte';
 
   type Tab =
@@ -27,6 +28,7 @@
     | 'users'
     | 'libraries'
     | 'taxonomy'
+    | 'duplicates'
     | 'metadata'
     | 'reader'
     | 'perf'
@@ -223,6 +225,7 @@
       label: 'Content & Email',
       items: [
         { id: 'taxonomy', label: 'Catalog & Tags', icon: 'tag', keywords: 'author tag category series publisher language rating rename merge delete assign books taxonomy' },
+        { id: 'duplicates', label: 'Duplicates', icon: 'layers', keywords: 'duplicate copies isbn title author clean merge delete scan' },
         { id: 'metadata', label: 'Metadata & Plugins', icon: 'search', keywords: 'metadata provider plugin google books openlibrary comicvine amazon douban api key default fallback order' },
         { id: 'reader', label: 'Reader Assets', icon: 'edit', keywords: 'fonts backgrounds dictionary mdx bgl json reader' },
         { id: 'mail', label: 'Email / Gmail', icon: 'mail', keywords: 'smtp gmail oauth2 mail kindle send port app password' },
@@ -738,7 +741,7 @@
         <input
           bind:value={settingsQuery}
           onkeydown={handleSearchEnter}
-          placeholder="Jump to setting…"
+          placeholder={tr('Jump to setting…')}
           class="sr-input w-full pl-8 pr-2.5 py-1.5 text-xs"
         />
       </div>
@@ -746,7 +749,7 @@
       <div class="space-y-4">
         {#each filteredNavGroups as group}
           <div class="space-y-1">
-            <div class="px-2.5 text-[10px] font-semibold uppercase tracking-wider sr-muted">{group.label}</div>
+            <div class="px-2.5 text-[10px] font-semibold uppercase tracking-wider sr-muted">{tr(group.label)}</div>
             {#each group.items as item}
               {@const dot = statusDotFor(item.id)}
               <button
@@ -759,15 +762,15 @@
                   <span class="truncate">{tr(item.label)}</span>
                 </span>
                 {#if dot === 'ok'}
-                  <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Configured"></span>
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title={tr('Configured')}></span>
                 {:else if dot === 'off'}
-                  <span class="w-2 h-2 rounded-full bg-amber-500/70 shrink-0" title="Not configured"></span>
+                  <span class="w-2 h-2 rounded-full bg-amber-500/70 shrink-0" title={tr('Not Configured')}></span>
                 {/if}
               </button>
             {/each}
           </div>
         {:else}
-          <div class="px-2.5 py-4 text-xs sr-muted text-center">No matching settings.</div>
+          <div class="px-2.5 py-4 text-xs sr-muted text-center">{tr('No matching settings.')}</div>
         {/each}
       </div>
     </nav>
@@ -800,8 +803,8 @@
         <!-- System Health Summary -->
         <div class="sr-card p-5 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="font-editorial font-bold text-base">System Health</h2>
-            <span class="text-[11px] sr-muted">Click any item to configure</span>
+            <h2 class="font-editorial font-bold text-base">{tr('System Health')}</h2>
+            <span class="text-[11px] sr-muted">{tr('Click any item to configure')}</span>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 text-xs">
             <button type="button" onclick={() => switchTab('db')} class="sr-action-tile group p-3 text-left flex items-center justify-between gap-2">
@@ -810,7 +813,7 @@
                   <span class="w-2 h-2 rounded-full {cfg.db_configured ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
                   <span>Calibre DB</span>
                 </div>
-                <div class="font-semibold mt-1 truncate">{cfg.db_configured ? 'Connected' : 'Not set'}</div>
+                <div class="font-semibold mt-1 truncate">{cfg.db_configured ? tr('Connected') : tr('Not set')}</div>
               </div>
               <span class="sr-muted group-hover:text-[var(--sr-accent)] group-hover:translate-x-0.5 transition text-sm">→</span>
             </button>
@@ -818,9 +821,9 @@
               <div class="min-w-0">
                 <div class="sr-muted flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span>Login Mode</span>
+                  <span>{tr('Login Mode')}</span>
                 </div>
-                <div class="font-semibold mt-1 truncate">{cfg.config_login_type === 1 ? 'LDAP / AD' : cfg.config_login_type === 2 ? 'Legacy OAuth' : 'Local DB'}</div>
+                <div class="font-semibold mt-1 truncate">{cfg.config_login_type === 1 ? 'LDAP / AD' : cfg.config_login_type === 2 ? 'Legacy OAuth' : tr('Local DB')}</div>
               </div>
               <span class="sr-muted group-hover:text-[var(--sr-accent)] group-hover:translate-x-0.5 transition text-sm">→</span>
             </button>
@@ -830,7 +833,7 @@
                   <span class="w-2 h-2 rounded-full {oidcCfg?.enabled ? 'bg-emerald-500' : 'bg-stone-400/60'}"></span>
                   <span>SSO (OIDC)</span>
                 </div>
-                <div class="font-semibold mt-1 truncate">{oidcCfg?.enabled ? oidcCfg.provider_name || 'Enabled' : 'Disabled'}</div>
+                <div class="font-semibold mt-1 truncate">{oidcCfg?.enabled ? oidcCfg.provider_name || tr('Enabled') : tr('Disabled')}</div>
               </div>
               <span class="sr-muted group-hover:text-[var(--sr-accent)] group-hover:translate-x-0.5 transition text-sm">→</span>
             </button>
@@ -838,9 +841,9 @@
               <div class="min-w-0">
                 <div class="sr-muted flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full {cfg.mail_configured ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
-                  <span>Email / Kindle</span>
+                  <span>{tr('Email / Kindle')}</span>
                 </div>
-                <div class="font-semibold mt-1 truncate">{cfg.mail_configured ? 'Configured' : 'Not set'}</div>
+                <div class="font-semibold mt-1 truncate">{cfg.mail_configured ? tr('Configured') : tr('Not set')}</div>
               </div>
               <span class="sr-muted group-hover:text-[var(--sr-accent)] group-hover:translate-x-0.5 transition text-sm">→</span>
             </button>
@@ -854,7 +857,7 @@
             <div class="sr-card-alt p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-semibold">{tr('Reconnect DB')}</div>
-                <div class="text-xs sr-muted mt-0.5">Reload metadata.db without restarting the server.</div>
+                <div class="text-xs sr-muted mt-0.5">{tr('Reload metadata.db without restarting the server.')}</div>
               </div>
               <button type="button" onclick={() => runTool('/admin/reconnect', 'Reconnect DB')} class="sr-accent-btn inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl shrink-0">
                 <Icons name="refresh" class="w-3.5 h-3.5" />
@@ -865,51 +868,51 @@
             <div class="sr-card-alt p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-semibold">{tr('Backup Metadata OPF')}</div>
-                <div class="text-xs sr-muted mt-0.5">Write metadata.opf sidecar files in the background.</div>
+                <div class="text-xs sr-muted mt-0.5">{tr('Write metadata.opf sidecar files in the background.')}</div>
               </div>
               <button type="button" onclick={() => runTool('/metadata_backup', 'OPF Backup')} class="sr-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl shrink-0">
                 <Icons name="archive" class="w-3.5 h-3.5" />
-                <span>Run Backup</span>
+                <span>{tr('Run Backup')}</span>
               </button>
             </div>
 
             <div class="sr-card-alt p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-semibold">{tr('Refresh Thumbnails')}</div>
-                <div class="text-xs sr-muted mt-0.5">Regenerate cached book cover thumbnails.</div>
+                <div class="text-xs sr-muted mt-0.5">{tr('Regenerate cached book cover thumbnails.')}</div>
               </div>
               <button type="button" onclick={() => runTool('/ajax/updateThumbnails', 'Thumbnail Refresh')} class="sr-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl shrink-0">
                 <Icons name="refresh" class="w-3.5 h-3.5" />
-                <span>Refresh</span>
+                <span>{tr('Refresh')}</span>
               </button>
             </div>
 
             <div class="sr-card-alt p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-semibold">{tr('Kobo Full Sync (All Users)')}</div>
-                <div class="text-xs sr-muted mt-0.5">Queue a complete library resync for Kobo devices.</div>
+                <div class="text-xs sr-muted mt-0.5">{tr('Queue a complete library resync for Kobo devices.')}</div>
               </div>
               <button type="button" onclick={() => runTool('/ajax/fullsync', 'Kobo Full Sync')} class="sr-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl shrink-0">
                 <Icons name="globe" class="w-3.5 h-3.5" />
-                <span>Sync Now</span>
+                <span>{tr('Sync Now')}</span>
               </button>
             </div>
 
             <div class="sr-card-alt p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-semibold">{tr('Check Updates')}</div>
-                <div class="text-xs sr-muted mt-0.5">Check GitHub for newer releases.</div>
+                <div class="text-xs sr-muted mt-0.5">{tr('Check GitHub for newer releases.')}</div>
               </div>
               <button type="button" onclick={() => runTool('/get_update_status', 'Update Check', 'GET')} class="sr-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl shrink-0">
                 <Icons name="download" class="w-3.5 h-3.5" />
-                <span>Check</span>
+                <span>{tr('Check')}</span>
               </button>
             </div>
 
             <div class="sr-card-alt p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-semibold">{tr('View Logs')}</div>
-                <div class="text-xs sr-muted mt-0.5">Inspect application and access logs live.</div>
+                <div class="text-xs sr-muted mt-0.5">{tr('Inspect application and access logs live.')}</div>
               </div>
               <button type="button" onclick={() => switchTab('logs')} class="sr-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl shrink-0">
                 <Icons name="file" class="w-3.5 h-3.5" />
@@ -921,8 +924,8 @@
       {:else if tab === 'server'}
         <div class="sr-card p-5 space-y-6">
           <div>
-            <h2 class="font-editorial font-bold text-lg">Server &amp; Binaries</h2>
-            <p class="text-xs sr-muted mt-0.5">Configure network identity, TLS certificates, and format conversion tools.</p>
+            <h2 class="font-editorial font-bold text-lg">{tr('Server & Binaries')}</h2>
+            <p class="text-xs sr-muted mt-0.5">{tr('Configure network identity, TLS certificates, and format conversion tools.')}</p>
           </div>
 
           <section class="space-y-3">
@@ -1906,7 +1909,7 @@
           isAdmin={true}
           onQuickFilter={(f) => onQuickFilter?.(f)}
           onOpenFacet={(kind, id, label) => onOpenFacet?.(kind, id, label)}
-          onOpenAdminDuplicates={() => switchTab('overview')}
+          onOpenAdminDuplicates={() => switchTab('duplicates')}
           onOpenBook={(bookId) => onOpenBook?.(bookId)}
           {notify}
         />
@@ -1914,6 +1917,8 @@
         <AdminLibraries {notify} onChanged={() => onConfigChanged?.()} />
       {:else if tab === 'taxonomy'}
         <AdminTaxonomy {notify} onChanged={() => onConfigChanged?.()} />
+      {:else if tab === 'duplicates'}
+        <AdminDuplicates {notify} onOpenBook={(bookId) => onOpenBook?.(bookId)} onChanged={() => onConfigChanged?.()} />
       {:else if tab === 'metadata'}
         <AdminMetadata {notify} />
       {:else if tab === 'reader'}

@@ -127,6 +127,7 @@ export const api = {
   tasks: () => req<TaskInfo[]>('/api/v1/tasks'),
   cancelTask: (id: string) => req<{ ok: boolean }>(`/api/v1/tasks/${id}/cancel`, { method: 'POST' }),
   adminOverview: () => req<AdminOverview>('/api/v1/admin/overview'),
+  adminDuplicates: () => req<DuplicatesResponse>('/api/v1/admin/duplicates'),
   adminGetConfig: () => req<SafeConfig>('/api/v1/admin/config'),
   adminSaveConfig: (payload: Record<string, unknown>) =>
     req<{ ok: boolean; config: SafeConfig }>('/api/v1/admin/config', {
@@ -821,6 +822,28 @@ export function uploadWithProgress(
     xhr.onerror = () => reject(new Error('Network error during upload'));
     xhr.send(fd);
   });
+}
+
+export interface DuplicateBookItem {
+  id: number;
+  title: string;
+  author: string;
+  isbn: string;
+  has_cover: boolean;
+  formats: string[];
+  max_size: number;
+}
+
+export interface DuplicateGroup {
+  reason: 'isbn' | 'title_author' | string;
+  key: string;
+  books: DuplicateBookItem[];
+}
+
+export interface DuplicatesResponse {
+  total_groups: number;
+  total_duplicates: number;
+  groups: DuplicateGroup[];
 }
 
 export function formatBytes(bytes: number): string {

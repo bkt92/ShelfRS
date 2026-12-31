@@ -9,20 +9,58 @@ pub struct Catalog {
     entries: HashMap<String, String>,
 }
 
+/// Normalize common BCP-47 / POSIX locale aliases to match `assets/translations/<locale>`.
+pub fn normalize_locale(locale: &str) -> String {
+    let clean = locale.trim().replace('-', "_");
+    if clean.is_empty() {
+        return String::new();
+    }
+    let lower = clean.to_ascii_lowercase();
+    match lower.as_str() {
+        "en" | "en_us" | "en_gb" | "en_au" | "en_ca" => "en".to_string(),
+        "zh" | "zh_cn" | "zh_sg" | "zh_hans" | "zh_hans_cn" | "zh_hans_sg" => {
+            "zh_Hans_CN".to_string()
+        }
+        "zh_tw" | "zh_hk" | "zh_mo" | "zh_hant" | "zh_hant_tw" | "zh_hant_hk" => {
+            "zh_Hant_TW".to_string()
+        }
+        "pt_br" => "pt_BR".to_string(),
+        "pt" | "pt_pt" => "pt".to_string(),
+        "nb" | "nn" | "nb_no" | "nn_no" | "no_no" => "no".to_string(),
+        _ if lower.starts_with("en_") => "en".to_string(),
+        _ => clean,
+    }
+}
+
 impl Catalog {
     pub fn load_for_locale(translations_dir: &Path, locale: &str) -> Self {
-        let clean = locale.trim().replace('-', "_");
-        if clean.is_empty() || clean == "en" {
+        let normalized = normalize_locale(locale);
+        if normalized.is_empty() || normalized == "en" {
             return Self::default();
         }
-        let path = translations_dir
-            .join(&clean)
-            .join("LC_MESSAGES")
-            .join("messages.po");
-        let Ok(content) = fs::read_to_string(path) else {
-            return Self::default();
+        let candidates: Vec<String> = {
+            let mut list = vec![normalized.clone()];
+            if let Some((base, _)) = normalized.split_once('_') {
+                if !base.is_empty() && base != "en" && !list.iter().any(|c| c == base) {
+                    list.push(base.to_string());
+                }
+                let lower_base = base.to_ascii_lowercase();
+                if lower_base != base && !lower_base.is_empty() && !list.iter().any(|c| c == &lower_base) {
+                    list.push(lower_base);
+                }
+            }
+            list
         };
-        Self::parse_po(&content)
+        for cand in candidates {
+            let path = translations_dir
+                .join(&cand)
+                .join("LC_MESSAGES")
+                .join("messages.po");
+            if let Ok(content) = fs::read_to_string(path) {
+                return Self::parse_po(&content);
+            }
+        }
+        Self::default()
     }
 
     pub fn parse_po(input: &str) -> Self {
@@ -121,5 +159,15 @@ msgstr "Đăng nhập"
         assert_eq!(cat.tr("Books"), "Sách");
         assert_eq!(cat.tr("Login"), "Đăng nhập");
         assert_eq!(cat.tr("Missing"), "Missing");
+    }
+
+    #[test]
+    fn test_normalize_locale_aliases() {
+        assert_eq!(normalize_locale("zh-CN"), "zh_Hans_CN");
+        assert_eq!(normalize_locale("zh_TW"), "zh_Hant_TW");
+        assert_eq!(normalize_locale("pt-br"), "pt_BR");
+        assert_eq!(normalize_locale("nb-NO"), "no");
+        assert_eq!(normalize_locale("en-US"), "en");
+        assert_eq!(normalize_locale("vi"), "vi");
     }
 }

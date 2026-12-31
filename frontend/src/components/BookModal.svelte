@@ -17,9 +17,12 @@
     isArchived,
     mailConfigured,
     defaultConvertEngine = 'auto',
+    activeLibraryId = 'all',
     onClose,
     onChanged,
     onRead,
+    onApplyFilter,
+    onOpenBook,
     notify,
   }: {
     book: Book;
@@ -29,9 +32,18 @@
     isArchived: boolean;
     mailConfigured: boolean;
     defaultConvertEngine?: 'auto' | 'calibre' | 'boko';
+    activeLibraryId?: string;
     onClose: () => void;
     onChanged: () => void;
     onRead?: (book: Book, format: string) => void;
+    onApplyFilter?: (patch: {
+      authorIds?: string[];
+      tagIds?: string[];
+      seriesIds?: string[];
+      publisherIds?: string[];
+      languageCode?: string;
+    }) => void;
+    onOpenBook?: (book: Book) => void;
     notify: (kind: 'success' | 'error' | 'info', msg: string) => void;
   } = $props();
 
@@ -65,9 +77,115 @@
   }
 
   $effect(() => {
-    void book.id;
+    const _id = book.id;
+    void _id;
+    editing = false;
+    coverVer = 0;
+    convertFrom = book.formats?.[0]?.format.toLowerCase() ?? '';
+    convertTo = convertFrom === 'epub' ? 'kepub' : 'epub';
     void refreshBookLibraries();
   });
+
+  // Similar books loader (tags ranked by overlap, supplemented by author/series)
+  let similarBooks = $state<Book[]>([]);
+  let similarLoading = $state(false);
+  let similarBasis = $state<'tags' | 'author' | 'series' | 'none'>('none');
+  let similarSeq = 0;
+
+  async function loadSimilarBooks(cur: Book, libId: string) {
+    const seq = ++similarSeq;
+    const tagIds = cur.tags.map((t) => t.id);
+    const authorIds = cur.authors.map((a) => a.id);
+    const seriesId = cur.series?.id;
+    if (tagIds.length === 0 && authorIds.length === 0 && !seriesId) {
+      similarBooks = [];
+      similarBasis = 'none';
+      similarLoading = false;
+      return;
+    }
+    similarLoading = true;
+    const baseParams: Record<string, string | number | undefined> = {
+      per_page: 18,
+      sort: 'new',
+      library_id: libId && libId !== 'all' ? libId : undefined,
+    };
+    const seen = new Set<number>([cur.id]);
+    const collected: Book[] = [];
+    let basis: 'tags' | 'author' | 'series' | 'none' = 'none';
+
+    const pushRanked = (items: Book[], tagSet?: Set<number>) => {
+      const candidates = items.filter((b) => !seen.has(b.id));
+      if (tagSet && tagSet.size > 0) {
+        candidates.sort((a, b) => {
+          const overlapA = a.tags.reduce((acc, t) => acc + (tagSet.has(t.id) ? 1 : 0), 0);
+          const overlapB = b.tags.reduce((acc, t) => acc + (tagSet.has(t.id) ? 1 : 0), 0);
+          if (overlapB !== overlapA) return overlapB - overlapA;
+          return (b.rating ?? 0) - (a.rating ?? 0);
+        });
+      }
+      for (const b of candidates) {
+        if (collected.length >= 6) break;
+        if (seen.has(b.id)) continue;
+        seen.add(b.id);
+        collected.push(b);
+      }
+    };
+
+    try {
+      if (tagIds.length > 0) {
+        const res = await api.catalog({ ...baseParams, tag_ids: tagIds.join(',') });
+        if (seq !== similarSeq) return;
+        const before = collected.length;
+        pushRanked(res.items, new Set(tagIds));
+        if (collected.length > before) basis = 'tags';
+      }
+      if (collected.length < 6 && authorIds.length > 0) {
+        const res = await api.catalog({ ...baseParams, author_ids: authorIds.join(',') });
+        if (seq !== similarSeq) return;
+        const before = collected.length;
+        pushRanked(res.items);
+        if (basis === 'none' && collected.length > before) basis = 'author';
+      }
+      if (collected.length < 6 && seriesId) {
+        const res = await api.catalog({ ...baseParams, series_ids: String(seriesId) });
+        if (seq !== similarSeq) return;
+        const before = collected.length;
+        pushRanked(res.items);
+        if (basis === 'none' && collected.length > before) basis = 'series';
+      }
+      if (seq !== similarSeq) return;
+      similarBooks = collected;
+      similarBasis = basis;
+    } catch {
+      if (seq === similarSeq) {
+        similarBooks = [];
+        similarBasis = 'none';
+      }
+    } finally {
+      if (seq === similarSeq) similarLoading = false;
+    }
+  }
+
+  $effect(() => {
+    const _key = `${book.id}:${book.tags.map((t) => t.id).join(',')}:${book.authors.map((a) => a.id).join(',')}:${book.series?.id ?? ''}:${activeLibraryId}`;
+    void _key;
+    void loadSimilarBooks(book, activeLibraryId);
+  });
+
+  const canFindSimilar = $derived(
+    book.tags.length > 0 || book.authors.length > 0 || !!book.series
+  );
+
+  function filterAllSimilar() {
+    if (!onApplyFilter) return;
+    if (book.tags.length > 0) {
+      onApplyFilter({ tagIds: book.tags.map((t) => String(t.id)) });
+    } else if (book.authors.length > 0) {
+      onApplyFilter({ authorIds: book.authors.map((a) => String(a.id)) });
+    } else if (book.series) {
+      onApplyFilter({ seriesIds: [String(book.series.id)] });
+    }
+  }
 
   async function doAddLibrary(libId: number) {
     try {
@@ -528,7 +646,7 @@
       <div class="min-w-0 hidden sm:block">
         <div class="font-editorial text-lg font-bold truncate">{editing ? 'Edit Metadata' : book.title}</div>
         {#if !editing}
-          <div class="text-xs sr-muted truncate">{book.authors.map((a) => a.name).join(', ') || 'Unknown Author'}</div>
+          <div class="text-xs sr-muted truncate">{book.authors.map((a) => a.name).join(', ') || tr('Unknown Author')}</div>
         {/if}
       </div>
     </div>
@@ -577,7 +695,22 @@
             <div class="space-y-1.5">
               <h2 class="font-editorial text-2xl sm:text-[28px] font-bold leading-tight">{book.title}</h2>
               <p class="sr-muted text-sm sm:text-base">
-                {book.authors.map((a) => a.name).join(', ') || 'Unknown Author'}
+                {#if book.authors.length > 0}
+                  {#each book.authors as a, idx}
+                    {#if onApplyFilter}
+                      <button
+                        type="button"
+                        onclick={() => onApplyFilter?.({ authorIds: [String(a.id)] })}
+                        title={tr('Filter by this author')}
+                        class="cursor-pointer hover:text-[var(--sr-accent-text)] hover:underline underline-offset-2 transition-colors"
+                      >{a.name}</button>
+                    {:else}
+                      <span>{a.name}</span>
+                    {/if}{#if idx < book.authors.length - 1}, {/if}
+                  {/each}
+                {:else}
+                  {tr('Unknown Author')}
+                {/if}
               </p>
               {#if book.rating || book.series || isRead || isArchived}
                 <div class="flex flex-wrap gap-1.5 pt-1 text-[11px]">
@@ -587,9 +720,20 @@
                     </span>
                   {/if}
                   {#if book.series}
-                    <span class="px-2 py-0.5 rounded-full sr-badge-accent font-medium">
-                      {book.series.name} #{book.series_index}
-                    </span>
+                    {#if onApplyFilter}
+                      <button
+                        type="button"
+                        onclick={() => onApplyFilter?.({ seriesIds: [String(book.series!.id)] })}
+                        title={tr('Filter by this series')}
+                        class="px-2 py-0.5 rounded-full sr-badge-accent font-medium cursor-pointer hover:brightness-95 hover:ring-1 hover:ring-[var(--sr-accent)] transition"
+                      >
+                        {book.series.name} #{book.series_index}
+                      </button>
+                    {:else}
+                      <span class="px-2 py-0.5 rounded-full sr-badge-accent font-medium">
+                        {book.series.name} #{book.series_index}
+                      </span>
+                    {/if}
                   {/if}
                   {#if isRead}
                     <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold">{tr('Read')}</span>
@@ -740,7 +884,20 @@
                         <span class="inline-flex items-center gap-1 sr-muted font-medium shrink-0">
                           <Icons name="building" class="w-3.5 h-3.5" /> {tr('Publisher')}:
                         </span>
-                        <span class="truncate font-medium">{book.publishers.map((p) => p.name).join(', ')}</span>
+                        <span class="truncate font-medium">
+                          {#each book.publishers as p, idx}
+                            {#if onApplyFilter}
+                              <button
+                                type="button"
+                                onclick={() => onApplyFilter?.({ publisherIds: [String(p.id)] })}
+                                title={tr('Filter by this publisher')}
+                                class="cursor-pointer hover:text-[var(--sr-accent-text)] hover:underline underline-offset-2 transition-colors"
+                              >{p.name}</button>
+                            {:else}
+                              <span>{p.name}</span>
+                            {/if}{#if idx < book.publishers.length - 1}, {/if}
+                          {/each}
+                        </span>
                       </div>
                     {/if}
                     {#if pubDateText}
@@ -760,7 +917,20 @@
                         <span class="inline-flex items-center gap-1 sr-muted font-medium shrink-0">
                           <Icons name="globe" class="w-3.5 h-3.5" /> {tr('Language')}:
                         </span>
-                        <span class="truncate font-medium">{book.languages.map(languageLabel).join(', ')}</span>
+                        <span class="truncate font-medium">
+                          {#each book.languages as lang, idx}
+                            {#if onApplyFilter}
+                              <button
+                                type="button"
+                                onclick={() => onApplyFilter?.({ languageCode: lang })}
+                                title={tr('Filter by this language')}
+                                class="cursor-pointer hover:text-[var(--sr-accent-text)] hover:underline underline-offset-2 transition-colors"
+                              >{languageLabel(lang)}</button>
+                            {:else}
+                              <span>{languageLabel(lang)}</span>
+                            {/if}{#if idx < book.languages.length - 1}, {/if}
+                          {/each}
+                        </span>
                       </div>
                     {/if}
                     {#if isbnValue}
@@ -778,11 +948,22 @@
                     <span class="inline-flex items-center gap-1 sr-muted font-medium shrink-0 pt-0.5">
                       <Icons name="tag" class="w-3.5 h-3.5" /> {tr('Tags')}:
                     </span>
-                    <div class="flex-1 min-w-0 flex flex-wrap gap-1">
+                    <div class="flex-1 min-w-0 flex flex-wrap gap-1.5">
                       {#each book.tags as t}
-                        <span class="px-2 py-0.5 text-[11px] rounded-md bg-[var(--sr-surface)] border sr-border">
-                          {t.name}
-                        </span>
+                        {#if onApplyFilter}
+                          <button
+                            type="button"
+                            onclick={() => onApplyFilter?.({ tagIds: [String(t.id)] })}
+                            title={tr('Filter by this tag')}
+                            class="px-2 py-0.5 text-[11px] rounded-md bg-[var(--sr-surface)] border sr-border cursor-pointer hover:border-[var(--sr-accent)] hover:text-[var(--sr-accent-text)] hover:bg-[var(--sr-accent-soft)] transition-colors"
+                          >
+                            {t.name}
+                          </button>
+                        {:else}
+                          <span class="px-2 py-0.5 text-[11px] rounded-md bg-[var(--sr-surface)] border sr-border">
+                            {t.name}
+                          </span>
+                        {/if}
                       {/each}
                     </div>
                   </div>
@@ -848,9 +1029,9 @@
                       <option value={fmt}>{fmt.toUpperCase()}</option>
                     {/each}
                   </select>
-                  <select bind:value={convertEngine} class="sr-input px-2.5 py-1.5 text-xs" title="Conversion engine">
-                    <option value="auto">Auto</option>
-                    <option value="boko">boko (Built-in)</option>
+                  <select bind:value={convertEngine} class="sr-input px-2.5 py-1.5 text-xs" title={tr('Conversion engine')}>
+                    <option value="auto">{tr('Auto')}</option>
+                    <option value="boko">{tr('boko (Built-in)')}</option>
                     <option value="calibre">Calibre</option>
                   </select>
                   <button type="button" onclick={doConvert} class="sr-accent-btn px-3.5 py-1.5 text-xs font-semibold rounded-xl">{tr('Convert')}</button>
@@ -859,15 +1040,95 @@
             {/if}
           </div>
         {/if}
+
+        <!-- Similar Books -->
+        {#if canFindSimilar && (similarLoading || similarBooks.length > 0)}
+          <div class="mt-5 pt-4 border-t sr-border space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[11px] font-semibold uppercase tracking-wide sr-muted flex items-center gap-1.5">
+                  <Icons name="layers" class="w-3.5 h-3.5" />
+                  <span>{tr('Similar Books')}</span>
+                </div>
+                {#if similarBasis === 'tags'}
+                  <p class="text-[11px] sr-muted mt-0.5">{tr('Based on shared tags')}</p>
+                {:else if similarBasis === 'author'}
+                  <p class="text-[11px] sr-muted mt-0.5">{tr('By the same author')}</p>
+                {:else if similarBasis === 'series'}
+                  <p class="text-[11px] sr-muted mt-0.5">{tr('From the same series')}</p>
+                {/if}
+              </div>
+              {#if onApplyFilter}
+                <button
+                  type="button"
+                  onclick={filterAllSimilar}
+                  class="sr-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-xl cursor-pointer shrink-0"
+                >
+                  <Icons name="search" class="w-3.5 h-3.5" />
+                  <span>{tr('View all similar')}</span>
+                </button>
+              {/if}
+            </div>
+
+            {#if similarLoading}
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {#each Array(6) as _}
+                  <div class="rounded-xl border sr-border bg-[var(--sr-surface-alt)]/40 overflow-hidden animate-pulse">
+                    <div class="aspect-[2/3] bg-[var(--sr-surface-alt)]"></div>
+                    <div class="p-2 space-y-1.5">
+                      <div class="h-2.5 rounded bg-[var(--sr-surface-alt)] w-4/5"></div>
+                      <div class="h-2 rounded bg-[var(--sr-surface-alt)] w-1/2"></div>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {#each similarBooks as sb (sb.id)}
+                  <button
+                    type="button"
+                    onclick={() => {
+                      if (onOpenBook) onOpenBook(sb);
+                    }}
+                    class="group text-left rounded-xl border sr-border bg-[var(--sr-surface)] hover:border-[var(--sr-accent)] hover:shadow-sm transition overflow-hidden flex flex-col cursor-pointer"
+                  >
+                    <div class="aspect-[2/3] w-full bg-[var(--sr-surface-alt)] overflow-hidden relative">
+                      {#if sb.has_cover}
+                        <img
+                          src={`/cover/${sb.id}`}
+                          alt={sb.title}
+                          loading="lazy"
+                          class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                        />
+                      {:else}
+                        <div class="w-full h-full flex items-center justify-center p-2 text-center font-editorial text-xs sr-muted">
+                          {sb.title}
+                        </div>
+                      {/if}
+                    </div>
+                    <div class="p-2 min-w-0 flex-1 flex flex-col justify-between gap-0.5">
+                      <div class="text-xs font-semibold leading-snug line-clamp-2 group-hover:text-[var(--sr-accent-text)] transition-colors">
+                        {sb.title}
+                      </div>
+                      <div class="text-[10px] sr-muted truncate">
+                        {sb.authors.map((a) => a.name).join(', ') || tr('Unknown Author')}
+                      </div>
+                    </div>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
       {:else}
         <form class="space-y-4" onsubmit={(e) => { e.preventDefault(); saveEdit(); }}>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
-              <label for="bm-title" class="block text-xs font-medium mb-1">Title</label>
+              <label for="bm-title" class="block text-xs font-medium mb-1">{tr('Title')}</label>
               <input id="bm-title" bind:value={title} required class="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
             </div>
             <div class="relative">
-              <label for="bm-auth" class="block text-xs font-medium mb-1">Authors (comma-separated)</label>
+              <label for="bm-auth" class="block text-xs font-medium mb-1">{tr('Authors (comma-separated)')}</label>
               <input id="bm-auth" bind:value={authors} oninput={() => loadSuggest('authors', authors)} class="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
               {#if suggestions.kind === 'authors' && suggestions.items.length > 0}
                 <div class="absolute z-10 w-full mt-1 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 shadow-lg max-h-40 overflow-y-auto">
@@ -879,10 +1140,10 @@
             </div>
             <div>
               <label for="bm-tags" class="block text-xs font-medium mb-1">{tr('Tags')}</label>
-              <TagPicker id="bm-tags" bind:value={tags} suggestKind="tags" placeholder="Type to search or add tag…" />
+              <TagPicker id="bm-tags" bind:value={tags} suggestKind="tags" placeholder={tr('Type to search or add tag…')} />
             </div>
             <div class="relative">
-              <label for="bm-series" class="block text-xs font-medium mb-1">Series</label>
+              <label for="bm-series" class="block text-xs font-medium mb-1">{tr('Series')}</label>
               <input id="bm-series" bind:value={series} oninput={() => loadSuggest('series', series)} class="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
               {#if suggestions.kind === 'series' && suggestions.items.length > 0}
                 <div class="absolute z-10 w-full mt-1 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 shadow-lg max-h-40 overflow-y-auto">
@@ -893,11 +1154,11 @@
               {/if}
             </div>
             <div>
-              <label for="bm-sidx" class="block text-xs font-medium mb-1">Series Index</label>
+              <label for="bm-sidx" class="block text-xs font-medium mb-1">{tr('Series Index')}</label>
               <input id="bm-sidx" type="number" step="0.1" bind:value={seriesIndex} class="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
             </div>
             <div class="relative">
-              <label for="bm-pub" class="block text-xs font-medium mb-1">Publisher</label>
+              <label for="bm-pub" class="block text-xs font-medium mb-1">{tr('Publisher')}</label>
               <input id="bm-pub" bind:value={publisher} oninput={() => loadSuggest('publishers', publisher)} class="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
               {#if suggestions.kind === 'publishers' && suggestions.items.length > 0}
                 <div class="absolute z-10 w-full mt-1 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 shadow-lg max-h-40 overflow-y-auto">
@@ -912,9 +1173,9 @@
               <LanguagePicker id="bm-lang" bind:value={languages} multiple />
             </div>
             <div>
-              <label for="bm-rate" class="block text-xs font-medium mb-1">Rating (0–5 stars)</label>
+              <label for="bm-rate" class="block text-xs font-medium mb-1">{tr('Rating (0–5 stars)')}</label>
               <select id="bm-rate" bind:value={rating} class="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800">
-                <option value={0}>No Rating</option>
+                <option value={0}>{tr('No Rating')}</option>
                 <option value={1}>★ (1)</option>
                 <option value={2}>★★ (2)</option>
                 <option value={3}>★★★ (3)</option>
@@ -944,7 +1205,7 @@
             <div class="flex items-center gap-2">
               <button type="button" onclick={() => (editing = false)} class="sr-btn-secondary px-4 py-2 text-sm font-medium rounded-xl">{tr('Cancel')}</button>
               <button type="submit" disabled={saving} class="sr-accent-btn px-5 py-2 text-sm font-medium rounded-xl disabled:opacity-50">
-                {saving ? 'Saving…' : 'Save Changes'}
+                {saving ? tr('Saving…') : tr('Save Changes')}
               </button>
             </div>
           </div>

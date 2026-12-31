@@ -286,7 +286,7 @@
   <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
     <div class="xl:col-span-7 sr-card overflow-hidden">
       {#if loading}
-        <div class="p-8 text-center text-xs sr-muted">Loading…</div>
+        <div class="p-8 text-center text-xs sr-muted">{tr('Loading…')}</div>
       {:else if filteredItems.length === 0}
         <div class="p-8 text-center text-xs sr-muted">{tr('No items found.')}</div>
       {:else}
@@ -327,14 +327,14 @@
                     type="button"
                     onclick={() => void selectRow(row)}
                     class="sr-btn-secondary px-2 py-1 text-[11px] font-medium rounded-lg"
-                    title="Assign / view books"
+                    title={tr('Assign / view books')}
                   >{tr('Books')}</button>
                   <button
                     type="button"
                     onclick={() => startEdit(row)}
                     class="sr-btn-secondary px-2 py-1 text-[11px] rounded-lg"
-                    title="Rename / merge"
-                    aria-label="Rename"
+                    title={tr('Rename / merge')}
+                    aria-label={tr('Rename')}
                   >
                     <Icons name="edit" class="w-3.5 h-3.5" />
                   </button>
@@ -342,8 +342,8 @@
                     type="button"
                     onclick={() => void deleteItem(row)}
                     class="px-2 py-1 text-[11px] rounded-lg border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                    title="Delete and unlink from all books"
-                    aria-label="Delete"
+                    title={tr('Delete and unlink from all books')}
+                    aria-label={tr('Delete')}
                   >
                     <Icons name="trash" class="w-3.5 h-3.5" />
                   </button>
@@ -360,7 +360,7 @@
       {#if !selectedItem}
         <div class="py-10 text-center space-y-1.5 text-xs sr-muted">
           <Icons name="book" class="w-8 h-8 mx-auto opacity-50" />
-          <div class="font-semibold text-[var(--sr-ink)]">Select an item to manage its books</div>
+          <div class="font-semibold text-[var(--sr-ink)]">{tr('Select an item to manage its books')}</div>
           <p>View, remove, or assign books to any {activeTab.label.toLowerCase()} entry.</p>
         </div>
       {:else}
@@ -380,11 +380,11 @@
             type="search"
             bind:value={bookSearch}
             oninput={onBookSearchInput}
-            placeholder="Search books by title or author…"
+            placeholder={tr('Search books by title or author…')}
             class="sr-input w-full px-3 py-1.5 text-xs"
           />
           {#if searchingBooks}
-            <div class="text-[11px] sr-muted px-1">Searching…</div>
+            <div class="text-[11px] sr-muted px-1">{tr('Searching…')}</div>
           {:else if searchResults.length > 0}
             <div class="max-h-44 overflow-y-auto rounded-xl border sr-border bg-[var(--sr-surface-alt)]/40 divide-y sr-border">
               {#each searchResults as bk (bk.id)}
@@ -398,13 +398,13 @@
                     </div>
                   </div>
                   {#if already}
-                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold shrink-0">Added</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold shrink-0">{tr('Added')}</span>
                   {:else}
                     <button
                       type="button"
                       onclick={() => void assignBook(bk.id)}
                       class="sr-accent-btn px-2.5 py-1 text-[11px] font-semibold rounded-lg shrink-0"
-                    >+ Assign</button>
+                    >+ {tr('Assign')}</button>
                   {/if}
                 </div>
               {/each}
@@ -414,11 +414,11 @@
 
         <!-- Currently Assigned Books -->
         <div class="pt-2 border-t sr-border space-y-1.5">
-          <div class="text-[11px] font-semibold uppercase tracking-wide sr-muted">Assigned books</div>
+          <div class="text-[11px] font-semibold uppercase tracking-wide sr-muted">{tr('Assigned books')}</div>
           {#if booksLoading}
-            <div class="py-4 text-center text-xs sr-muted">Loading…</div>
+            <div class="py-4 text-center text-xs sr-muted">{tr('Loading…')}</div>
           {:else if assignedBooks.length === 0}
-            <div class="py-4 text-center text-xs sr-muted">No books assigned yet.</div>
+            <div class="py-4 text-center text-xs sr-muted">{tr('No books assigned yet.')}</div>
           {:else}
             <div class="max-h-72 overflow-y-auto divide-y sr-border rounded-xl border sr-border">
               {#each assignedBooks as ab (ab.id)}

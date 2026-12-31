@@ -258,20 +258,20 @@
     <section class="sr-card p-5 space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 class="font-editorial font-bold text-lg">Default Provider &amp; Fallback Order</h2>
+          <h2 class="font-editorial font-bold text-lg">{tr('Default Provider & Fallback Order')}</h2>
           <p class="text-xs sr-muted mt-0.5">
-            Choose which source <strong>Fetch Metadata</strong> selects first, and which providers run automatically if it errors or finds no results.
+            {tr('Choose which source Fetch Metadata selects first, and which providers run automatically if it errors or finds no results.')}
           </p>
         </div>
         <button type="button" onclick={load} class="sr-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl">
           <Icons name="refresh" class="w-3.5 h-3.5" />
-          <span>Reload Plugins</span>
+          <span>{tr('Reload Plugins')}</span>
         </button>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
         <label class="block">
-          <span class="text-xs font-medium sr-muted">Default Provider</span>
+          <span class="text-xs font-medium sr-muted">{tr('Default Provider')}</span>
           <select
             value={defaultProvider}
             onchange={(e) => onDefaultProviderChange((e.currentTarget as HTMLSelectElement).value)}
@@ -296,7 +296,7 @@
         </label>
 
         <div class="sr-card-alt p-3 text-xs space-y-1 flex flex-col justify-center">
-          <div class="font-semibold">Hot-reload Plugins Folder</div>
+          <div class="font-semibold">{tr('Hot-reload Plugins Folder')}</div>
           <code class="font-mono break-all sr-muted text-[11px]">{pluginsDir || '(using built-in providers only)'}</code>
           <div class="sr-muted text-[11px]">Add/edit manifests inside <code>metadata_plugins/</code> and click Reload Plugins.</div>
         </div>
@@ -306,18 +306,18 @@
       <div class="pt-4 border-t sr-border space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="text-xs font-semibold uppercase tracking-wide sr-muted">Fallback Chain (tried in order)</h3>
-            <p class="text-[11px] sr-muted mt-0.5">Skipped automatically if disabled, already tried, or missing a required API key.</p>
+            <h3 class="text-xs font-semibold uppercase tracking-wide sr-muted">{tr('Fallback Chain (tried in order)')}</h3>
+            <p class="text-[11px] sr-muted mt-0.5">{tr('Skipped automatically if disabled, already tried, or missing a required API key.')}</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onclick={resetFallbackChain}
               class="sr-btn-secondary px-2.5 py-1.5 text-xs font-medium rounded-xl"
-              title="Fill fallback chain with all enabled providers"
-            >Reset Chain</button>
+              title={tr('Fill fallback chain with all enabled providers')}
+            >{tr('Reset Chain')}</button>
             <select bind:value={addFallbackId} class="sr-input px-2.5 py-1.5 text-xs">
-              <option value="">+ Add provider…</option>
+              <option value="">+ {tr('Add provider…')}</option>
               {#each availableForFallback as p (p.id)}
                 <option value={p.id}>{p.name}</option>
               {/each}
@@ -327,7 +327,7 @@
               onclick={addFallback}
               disabled={!addFallbackId}
               class="sr-btn-secondary px-3 py-1.5 text-xs font-semibold rounded-xl disabled:opacity-50"
-            >Add</button>
+            >{tr('Add')}</button>
           </div>
         </div>
 
@@ -383,7 +383,7 @@
     <!-- Providers & API Keys -->
     <section class="sr-card p-5 space-y-4">
       <div>
-        <h2 class="font-editorial font-bold text-lg">Providers &amp; API Keys</h2>
+        <h2 class="font-editorial font-bold text-lg">{tr('Providers & API Keys')}</h2>
         <p class="text-xs sr-muted mt-0.5">
           All API keys are encrypted with Fernet before saving to <code>app.db</code>. Leave an input blank to keep its saved key.
         </p>
