@@ -1,0 +1,21 @@
+[package]
+name = "shelf-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+shelf-core.workspace = true
+zip.workspace = true
+tar.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+base64.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+boko = { version = "0.6", default-features = false, features = ["parallel"] }
+
+[dev-dependencies]
+tempfile.workspace = true

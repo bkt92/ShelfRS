@@ -1,0 +1,21 @@
+{
+  "id": "amazon",
+  "name": "Amazon",
+  "version": "1.3.0",
+  "author": "shelfrs (inspired by Calibre amazon.py)",
+  "description": "Standalone Rust binary scraper for Amazon Books (title, authors, full-res cover, description, tags, publisher, language, rating, publish date). Change config.domain (com, co.uk, co.jp, de, fr, ...) without rebuilding.",
+  "engine": "command",
+  "enabled": true,
+  "priority": 40,
+  "include_in_all": false,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": ["title", "authors", "cover", "description", "tags", "publisher", "languages", "rating", "published_date", "url"],
+  "requires_api_key": false,
+  "timeout_secs": 20,
+  "command": ["./plugin"],
+  "config": {
+    "domain": "com",
+    "fetch_details": true,
+    "max_details": 5
+  }
+}

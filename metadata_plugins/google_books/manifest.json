@@ -1,0 +1,58 @@
+{
+  "id": "google_books",
+  "name": "Google Books (API v1)",
+  "version": "1.1.0",
+  "author": "shelfrs",
+  "description": "Declarative Google Books JSON v1 API (requires your own API key because Google's anonymous shared quota returns HTTP 429; without a key use 'Google Books (Calibre Atom)').",
+  "engine": "http_json",
+  "enabled": true,
+  "priority": 30,
+  "include_in_all": false,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": [
+    "title",
+    "authors",
+    "publisher",
+    "published_date",
+    "description",
+    "rating",
+    "tags",
+    "languages",
+    "cover"
+  ],
+  "requires_api_key": true,
+  "timeout_secs": 15,
+  "request": {
+    "url": "https://www.googleapis.com/books/v1/volumes?q={query}&maxResults={limit}{api_key_param}",
+    "api_key_param_template": "&key={api_key}",
+    "headers": {
+      "Accept": "application/json"
+    },
+    "status_hints": {
+      "429": "rate-limited — add a Google Books API key or use 'Google Books (Calibre Atom)'"
+    }
+  },
+  "mapping": {
+    "items_path": "items",
+    "id": { "path": "id" },
+    "title": { "path": "volumeInfo.title" },
+    "authors": { "path": "volumeInfo.authors", "as_array": true },
+    "url": {
+      "path": "volumeInfo.infoLink",
+      "fallback_path": "id",
+      "fallback_template": "https://books.google.com/books?id={value}"
+    },
+    "cover": {
+      "path": "volumeInfo.imageLinks.thumbnail",
+      "fallback_path": "volumeInfo.imageLinks.smallThumbnail",
+      "replace_http_with_https": true
+    },
+    "description": { "path": "volumeInfo.description" },
+    "publisher": { "path": "volumeInfo.publisher" },
+    "published_date": { "path": "volumeInfo.publishedDate" },
+    "rating": { "path": "volumeInfo.averageRating", "scale": 2.0 },
+    "tags": { "path": "volumeInfo.categories", "as_array": true },
+    "languages": { "path": "volumeInfo.language", "first_if_array": true }
+  },
+  "config": {}
+}

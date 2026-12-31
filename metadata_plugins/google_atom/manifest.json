@@ -1,0 +1,32 @@
+{
+  "id": "google_atom",
+  "name": "Google Books (Calibre Atom)",
+  "version": "1.1.0",
+  "author": "shelfrs (ported from Calibre google.py)",
+  "description": "Declarative Google Books Atom XML feed — zero Python, no API key required, avoids JSON v1 HTTP 429.",
+  "engine": "http_atom",
+  "enabled": true,
+  "priority": 10,
+  "include_in_all": true,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": [
+    "title",
+    "authors",
+    "publisher",
+    "published_date",
+    "description",
+    "tags",
+    "languages",
+    "cover",
+    "isbn"
+  ],
+  "requires_api_key": false,
+  "timeout_secs": 15,
+  "request": {
+    "url": "https://books.google.com/books/feeds/volumes?q={query}&max-results={limit}&start-index=1&min-viewability=none",
+    "isbn_query_template": "isbn:{isbn}",
+    "fetch_details": true,
+    "max_workers": 4
+  },
+  "config": {}
+}

@@ -1,0 +1,32 @@
+{
+  "id": "comicvine",
+  "name": "ComicVine",
+  "version": "1.1.0",
+  "author": "shelfrs",
+  "description": "Declarative ComicVine metadata search for comics (requires API key).",
+  "engine": "http_json",
+  "enabled": true,
+  "priority": 60,
+  "include_in_all": false,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": ["title", "published_date", "description", "cover", "tags"],
+  "requires_api_key": true,
+  "timeout_secs": 15,
+  "request": {
+    "url": "https://comicvine.gamespot.com/api/search/?api_key={api_key}&format=json&resources=issue&query={query}&limit={limit}",
+    "headers": {
+      "Accept": "application/json"
+    }
+  },
+  "mapping": {
+    "items_path": "results",
+    "id": { "path": "id" },
+    "title": { "path": "name", "fallback_path": "volume.name" },
+    "url": { "path": "site_detail_url" },
+    "cover": { "path": "image.medium_url" },
+    "description": { "path": "description" },
+    "published_date": { "path": "cover_date" },
+    "tags": { "default": ["Comics"] }
+  },
+  "config": {}
+}

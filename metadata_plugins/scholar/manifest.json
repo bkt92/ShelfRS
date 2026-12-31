@@ -1,0 +1,17 @@
+{
+  "id": "scholar",
+  "name": "Scholar (CrossRef)",
+  "version": "1.2.0",
+  "author": "shelfrs",
+  "description": "Academic books & papers via public CrossRef REST API — free, no API key required (replaces direct Google Scholar HTML scraping which now returns an anti-bot verification gate).",
+  "engine": "command",
+  "enabled": true,
+  "priority": 80,
+  "include_in_all": false,
+  "capabilities": ["identify"],
+  "touched_fields": ["title", "authors", "publisher", "published_date", "description", "tags", "url"],
+  "requires_api_key": false,
+  "timeout_secs": 15,
+  "command": ["./plugin"],
+  "config": {}
+}

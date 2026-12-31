@@ -1,0 +1,25 @@
+[package]
+name = "shelf-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "shelfrs"
+path = "src/main.rs"
+
+[dependencies]
+shelf-core.workspace = true
+shelf-db.workspace = true
+shelf-auth.workspace = true
+shelf-media.workspace = true
+shelf-services.workspace = true
+shelf-web.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
+chrono.workspace = true
+anyhow.workspace = true

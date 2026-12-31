@@ -1,0 +1,52 @@
+{
+  "id": "openlibrary",
+  "name": "Open Library",
+  "version": "1.1.0",
+  "author": "shelfrs (inspired by Calibre openlibrary.py)",
+  "description": "Declarative Open Library Search API + high-resolution cover lookup — zero Python, no API key required.",
+  "engine": "http_json",
+  "enabled": true,
+  "priority": 20,
+  "include_in_all": true,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": [
+    "title",
+    "authors",
+    "publisher",
+    "published_date",
+    "description",
+    "rating",
+    "tags",
+    "languages",
+    "cover",
+    "isbn"
+  ],
+  "requires_api_key": false,
+  "timeout_secs": 15,
+  "request": {
+    "url": "https://openlibrary.org/search.json?q={query}&limit={limit}",
+    "headers": {
+      "Accept": "application/json"
+    }
+  },
+  "mapping": {
+    "items_path": "docs",
+    "id": { "path": "key", "fallback_path": "title" },
+    "title": { "path": "title" },
+    "authors": { "path": "author_name", "as_array": true },
+    "url": { "path": "key", "template": "https://openlibrary.org{value}" },
+    "cover": {
+      "path": "cover_i",
+      "template": "https://covers.openlibrary.org/b/id/{value}-L.jpg",
+      "fallback_path": "isbn.0",
+      "fallback_template": "https://covers.openlibrary.org/b/isbn/{value}-L.jpg?default=false"
+    },
+    "description": { "path": "first_sentence", "first_if_array": true },
+    "publisher": { "path": "publisher", "first_if_array": true },
+    "published_date": { "path": "first_publish_year" },
+    "rating": { "path": "ratings_average", "scale": 2.0 },
+    "tags": { "path": "subject", "as_array": true, "limit": 8 },
+    "languages": { "path": "language", "as_array": true, "limit": 3 }
+  },
+  "config": {}
+}

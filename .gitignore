@@ -1,37 +1,32 @@
-### Python ###
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Distribution / packaging
-.Python
-.python-version
-env/
-venv/
-eggs/
-dist/
-executable/
-build/
-vendor/
-.eggs/
-*.egg-info/
-.installed.cfg
-*.egg
-.pylint.d
-
-# calibre-web
+# Calibre-Web RS runtime & secrets
 *.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
 *.log
-cps/cache
-
-.idea/
-*.bak
 *.log.*
+*.bak
 .key
-
+/.key
 settings.yaml
 gdrive_credentials
 client_secrets.json
 gmail.json
-/.key
+
+# Local runtime & tool data
+/library/
+/reader_assets/
+/.commandcode/
+
+# IDE
+.idea/
+
+# Rust & Frontend build artifacts
+/target/
+/frontend/node_modules/
+/frontend/dist/
+/assets/cache/
+/metadata_plugins/*/plugin
+/metadata_plugins/*/plugin.tmp

@@ -1,0 +1,39 @@
+{
+  "id": "douban",
+  "name": "Douban",
+  "version": "1.2.0",
+  "author": "shelfrs",
+  "description": "Douban Book public suggest JSON API — free, no API key required (Chinese & international books, upgraded large covers).",
+  "engine": "http_json",
+  "enabled": true,
+  "priority": 50,
+  "include_in_all": false,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": ["title", "authors", "published_date", "url", "cover", "languages"],
+  "requires_api_key": false,
+  "timeout_secs": 15,
+  "request": {
+    "url": "https://book.douban.com/j/subject_suggest?q={query}",
+    "headers": {
+      "Accept": "application/json",
+      "Referer": "https://book.douban.com/",
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"
+    }
+  },
+  "mapping": {
+    "items_path": "",
+    "id": { "path": "id" },
+    "title": { "path": "title" },
+    "authors": { "path": "author_name", "as_array": true },
+    "url": { "path": "url" },
+    "cover": {
+      "path": "pic",
+      "replace_from": "/s/public/",
+      "replace_to": "/l/public/",
+      "replace_http_with_https": true
+    },
+    "published_date": { "path": "year" },
+    "languages": { "default": ["zho"] }
+  },
+  "config": {}
+}

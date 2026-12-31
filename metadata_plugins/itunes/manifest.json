@@ -1,0 +1,71 @@
+{
+  "id": "itunes",
+  "name": "Apple Books (iTunes)",
+  "version": "1.0.0",
+  "author": "shelfrs (inspired by CWA itunes.py)",
+  "description": "Apple Books via public iTunes Search API — free, no API key required. Set config.country (e.g. 'us', 'gb', 'vn', 'jp', 'fr') to switch store.",
+  "engine": "http_json",
+  "enabled": true,
+  "priority": 25,
+  "include_in_all": true,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": [
+    "title",
+    "authors",
+    "published_date",
+    "description",
+    "rating",
+    "tags",
+    "cover"
+  ],
+  "requires_api_key": false,
+  "timeout_secs": 12,
+  "request": {
+    "url": "https://itunes.apple.com/search?term={query}&media=ebook&entity=ebook&country={config.country}&limit={limit}",
+    "headers": {
+      "Accept": "application/json"
+    },
+    "status_hints": {
+      "403": "rate-limited by Apple (~20 req/min) — wait briefly and retry",
+      "429": "rate-limited by Apple (~20 req/min) — wait briefly and retry"
+    }
+  },
+  "mapping": {
+    "items_path": "results",
+    "id": { "path": "trackId" },
+    "title": { "path": "trackName" },
+    "authors": { "path": "artistName", "as_array": true },
+    "url": {
+      "path": "trackViewUrl",
+      "split_before": "?"
+    },
+    "cover": {
+      "path": "artworkUrl100",
+      "fallback_path": "artworkUrl60",
+      "replace_from": "/100x100bb.",
+      "replace_to": "/600x600bb.",
+      "replace_http_with_https": true
+    },
+    "description": {
+      "path": "description",
+      "strip_html": true
+    },
+    "published_date": {
+      "path": "releaseDate",
+      "split_before": "T"
+    },
+    "rating": {
+      "path": "averageUserRating",
+      "scale": 2.0
+    },
+    "tags": {
+      "path": "genres",
+      "as_array": true,
+      "exclude_values": ["Books"],
+      "limit": 8
+    }
+  },
+  "config": {
+    "country": "us"
+  }
+}

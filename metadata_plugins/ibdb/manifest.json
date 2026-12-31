@@ -1,0 +1,46 @@
+{
+  "id": "ibdb",
+  "name": "IBDb (Internet Book Database)",
+  "version": "1.0.0",
+  "author": "shelfrs (inspired by CWA ibdb.py)",
+  "description": "Internet Book Database (ibdb.dev) JSON API — free, no API key required.",
+  "engine": "http_json",
+  "enabled": true,
+  "priority": 28,
+  "include_in_all": true,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": [
+    "title",
+    "authors",
+    "publisher",
+    "published_date",
+    "description",
+    "languages",
+    "cover"
+  ],
+  "requires_api_key": false,
+  "timeout_secs": 15,
+  "request": {
+    "url": "https://ibdb.dev/api/search?q={query}",
+    "headers": {
+      "Accept": "application/json"
+    },
+    "status_hints": {
+      "429": "IBDb rate limit exceeded — wait briefly and retry",
+      "501": "IBDb search currently unavailable (HTTP 501)"
+    }
+  },
+  "mapping": {
+    "items_path": "books",
+    "id": { "path": "id" },
+    "title": { "path": "title" },
+    "authors": { "path": "authors", "as_array": true, "pluck": "name" },
+    "url": { "path": "id", "template": "https://ibdb.dev/book/{value}" },
+    "cover": { "path": "image.url", "replace_http_with_https": true },
+    "description": { "path": "synopsis", "strip_html": true },
+    "publisher": { "path": "publisher" },
+    "published_date": { "path": "publicationDate" },
+    "languages": { "path": "language", "first_if_array": true }
+  },
+  "config": {}
+}

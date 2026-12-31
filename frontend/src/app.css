@@ -1,0 +1,465 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --sr-bg: #faf7f2;
+  --sr-surface: #fffdf9;
+  --sr-surface-alt: #f4eee4;
+  --sr-border: #e5dccd;
+  --sr-border-strong: #d3c6b2;
+  --sr-ink: #1f1c18;
+  --sr-ink-muted: #6c6255;
+  --sr-accent: #9a3412;
+  --sr-accent-hover: #7c2d12;
+  --sr-accent-soft: #f5e6d8;
+  --sr-accent-text: #7c2d12;
+  --sr-mark-bg: #fde68a;
+  --sr-mark-fg: #1f1c18;
+}
+
+html.dark {
+  --sr-bg: #161412;
+  --sr-surface: #1f1c19;
+  --sr-surface-alt: #1b1815;
+  --sr-border: #312b24;
+  --sr-border-strong: #463d33;
+  --sr-ink: #ede7dc;
+  --sr-ink-muted: #a69c8e;
+  --sr-accent: #d97706;
+  --sr-accent-hover: #b45309;
+  --sr-accent-soft: #312316;
+  --sr-accent-text: #fbbf24;
+  --sr-mark-bg: #78350f;
+  --sr-mark-fg: #fef3c7;
+}
+
+@layer base {
+  html,
+  body {
+    min-height: 100%;
+    background-color: var(--sr-bg);
+    color: var(--sr-ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:not(:disabled),
+  a[href],
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.font-editorial {
+  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Noto Serif", serif;
+}
+
+.cover-aspect {
+  aspect-ratio: 2 / 3;
+}
+
+/* Warm literary surface helpers */
+.sr-bg {
+  background-color: var(--sr-bg);
+}
+
+.sr-surface {
+  background-color: var(--sr-surface);
+  border-color: var(--sr-border);
+}
+
+.sr-chrome {
+  background-color: color-mix(in srgb, var(--sr-surface-alt) 92%, transparent);
+  border-color: var(--sr-border);
+}
+
+.sr-sidebar {
+  background-color: var(--sr-surface-alt);
+  border-color: var(--sr-border);
+}
+
+.sr-accent-btn {
+  background-color: var(--sr-accent);
+  border: 1px solid var(--sr-accent);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(31, 28, 24, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: background-color 140ms ease, transform 80ms ease, box-shadow 140ms ease;
+}
+.sr-accent-btn:hover:not(:disabled) {
+  background-color: var(--sr-accent-hover);
+  box-shadow: 0 3px 8px -2px rgba(154, 52, 18, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.sr-accent-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sr-nav-active {
+  background-color: var(--sr-accent-soft);
+  color: var(--sr-accent-text);
+  font-weight: 600;
+}
+
+.sr-chip-active {
+  background-color: var(--sr-accent);
+  border-color: var(--sr-accent);
+  color: #ffffff;
+}
+
+.sr-card {
+  background-color: var(--sr-surface);
+  border: 1px solid var(--sr-border);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(31, 28, 24, 0.04);
+}
+
+.sr-card-alt {
+  background-color: var(--sr-surface-alt);
+  border: 1px solid var(--sr-border);
+  border-radius: 0.75rem;
+}
+
+.sr-border {
+  border-color: var(--sr-border);
+}
+
+.sr-muted {
+  color: var(--sr-ink-muted);
+}
+
+.sr-accent-text {
+  color: var(--sr-accent-text);
+}
+
+.sr-accent-bg {
+  background-color: var(--sr-accent);
+}
+
+.sr-badge-accent {
+  background-color: var(--sr-accent-soft);
+  color: var(--sr-accent-text);
+}
+
+.sr-btn-secondary {
+  background-color: var(--sr-surface);
+  border: 1.5px solid var(--sr-border-strong);
+  color: var(--sr-ink);
+  box-shadow: 0 1px 2px rgba(31, 28, 24, 0.08);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease, box-shadow 140ms ease;
+}
+
+.sr-btn-secondary:hover:not(:disabled) {
+  background-color: var(--sr-surface-alt);
+  border-color: var(--sr-accent);
+  box-shadow: 0 2px 6px -2px rgba(31, 28, 24, 0.14);
+}
+
+.sr-btn-secondary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sr-action-tile {
+  background-color: var(--sr-surface-alt);
+  border: 1px solid var(--sr-border-strong);
+  border-radius: 0.75rem;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.sr-action-tile:hover {
+  border-color: var(--sr-accent);
+  background-color: color-mix(in srgb, var(--sr-accent-soft) 45%, var(--sr-surface));
+  box-shadow: 0 2px 8px -4px rgba(31, 28, 24, 0.16);
+}
+
+.sr-input {
+  background-color: color-mix(in srgb, var(--sr-surface) 85%, transparent);
+  border: 1px solid var(--sr-border-strong);
+  color: var(--sr-ink);
+  border-radius: 0.65rem;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.sr-input:focus {
+  outline: none;
+  border-color: var(--sr-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sr-accent) 22%, transparent);
+}
+
+.sr-input option {
+  background-color: var(--sr-surface);
+  color: var(--sr-ink);
+}
+
+.sr-accent-check {
+  accent-color: var(--sr-accent);
+}
+
+.sr-option-active {
+  border-color: var(--sr-accent) !important;
+  background-color: color-mix(in srgb, var(--sr-accent-soft) 72%, var(--sr-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sr-accent) 30%, transparent);
+}
+
+/* Subtle book-jacket depth & spine accent */
+.book-card {
+  background-color: var(--sr-surface);
+  border: 1px solid var(--sr-border);
+  box-shadow:
+    0 1px 2px rgba(31, 28, 24, 0.05),
+    0 4px 12px -6px rgba(31, 28, 24, 0.08);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.book-card:hover {
+  border-color: var(--sr-border-strong);
+  box-shadow:
+    0 3px 6px rgba(31, 28, 24, 0.08),
+    0 14px 26px -12px rgba(31, 28, 24, 0.16);
+}
+
+html.dark .book-card {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 6px 16px -8px rgba(0, 0, 0, 0.5);
+}
+
+.book-cover-frame {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--sr-border);
+}
+
+.book-cover-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.16), rgba(255, 255, 255, 0.08) 45%, transparent);
+  pointer-events: none;
+}
+
+/* Full-text search match highlights */
+.fts-snippet mark {
+  background-color: var(--sr-mark-bg);
+  color: var(--sr-mark-fg);
+  padding: 0 2px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+/* Safe-area helpers for notched mobile screens */
+.safe-px {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+.safe-pb {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Touch devices: show selection checkboxes slightly so multi-select stays discoverable */
+@media (hover: none) {
+  .book-select-checkbox {
+    opacity: 0.78 !important;
+  }
+}
+
+/* ============================================================================
+ * E-Ink High-Contrast Mode (zero animations, crisp borders, pure B&W)
+ * Toggle via `html.eink`
+ * ============================================================================ */
+html.eink,
+html.eink body {
+  --sr-bg: #ffffff;
+  --sr-surface: #ffffff;
+  --sr-surface-alt: #ffffff;
+  --sr-border: #000000;
+  --sr-border-strong: #000000;
+  --sr-ink: #000000;
+  --sr-ink-muted: #222222;
+  --sr-accent: #000000;
+  --sr-accent-hover: #000000;
+  --sr-accent-soft: #e5e5e5;
+  --sr-accent-text: #000000;
+  --sr-mark-bg: #000000;
+  --sr-mark-fg: #ffffff;
+  background-color: #ffffff !important;
+  color: #000000 !important;
+  background-image: none !important;
+}
+
+html.eink *,
+html.eink *::before,
+html.eink *::after {
+  transition: none !important;
+  animation: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+html.eink .book-card {
+  background: #ffffff !important;
+  border: 1.5px solid #000000 !important;
+  border-radius: 6px !important;
+  transform: none !important;
+}
+
+html.eink .book-card:hover {
+  transform: none !important;
+}
+
+html.eink .book-cover-frame::after {
+  display: none !important;
+}
+
+html.eink header,
+html.eink aside,
+html.eink main,
+html.eink table,
+html.eink thead,
+html.eink tr,
+html.eink input,
+html.eink select,
+html.eink textarea {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+  border-color: #000000 !important;
+}
+
+html.eink header {
+  border-bottom: 2px solid #000000 !important;
+}
+
+html.eink aside {
+  border-right: 2px solid #000000 !important;
+}
+
+html.eink input,
+html.eink select,
+html.eink textarea {
+  border: 1.5px solid #000000 !important;
+}
+
+html.eink button:not(.sr-nav-active):not(.sr-accent-btn):not(.sr-chip-active) {
+  color: #000000 !important;
+}
+
+html.eink .sr-accent-btn,
+html.eink .sr-chip-active {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #000000 !important;
+}
+
+html.eink .sr-nav-active {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+html.eink .sr-nav-active svg {
+  stroke: #ffffff !important;
+}
+
+html.eink .book-select-checkbox {
+  opacity: 1 !important;
+  width: 1.15rem !important;
+  height: 1.15rem !important;
+  accent-color: #000000 !important;
+}
+
+html.eink .eink-progress-overlay {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border-top: 1.5px solid #000000 !important;
+}
+
+html.eink .eink-progress-track {
+  background: #ffffff !important;
+  border: 1px solid #000000 !important;
+}
+
+html.eink .eink-progress-fill {
+  background: #000000 !important;
+}
+
+html.eink .eink-read-badge {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border: 1px solid #000000 !important;
+}
+
+html.eink .eink-btn-border {
+  border: 1.5px solid #000000 !important;
+}
+
+html.eink img {
+  filter: grayscale(100%) contrast(1.08);
+}
+
+html.eink .eink-page-btn {
+  min-width: 44px;
+  min-height: 40px;
+  border: 1.5px solid #000000 !important;
+}
+
+html.eink .fts-snippet mark {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  text-decoration: underline;
+}
+
+html.eink .eink-login-bg {
+  background: #ffffff !important;
+}
+
+html.eink .eink-login-card {
+  background: #ffffff !important;
+  border: 2px solid #000000 !important;
+  border-radius: 8px !important;
+}
+
+html.eink .eink-bulk-bar {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+}
+
+html.eink .eink-bulk-bar button,
+html.eink .eink-bulk-bar select,
+html.eink .eink-bulk-bar input {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 1.5px solid #000000 !important;
+}
+
+/* Override Tailwind accent utilities inside E-Ink for clean B&W contrast */
+html.eink .bg-indigo-600,
+html.eink .bg-orange-800,
+html.eink .bg-amber-600,
+html.eink .bg-emerald-500,
+html.eink .bg-amber-700 {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+html.eink .text-indigo-600,
+html.eink .text-indigo-400,
+html.eink .text-indigo-700,
+html.eink .text-orange-800,
+html.eink .text-orange-900,
+html.eink .text-amber-400,
+html.eink .text-amber-500,
+html.eink .text-slate-400,
+html.eink .text-slate-500,
+html.eink .text-slate-600,
+html.eink .text-stone-400,
+html.eink .text-stone-500,
+html.eink .text-stone-600 {
+  color: #000000 !important;
+}

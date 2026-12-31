@@ -1,0 +1,64 @@
+{
+  "id": "goodreads",
+  "name": "Goodreads",
+  "version": "1.0.0",
+  "author": "shelfrs",
+  "description": "Goodreads book metadata via public autocomplete JSON endpoint — free, no API key required. Returns high-res covers, ratings, authors, and synopses (works well for English, Vietnamese, and ISBN).",
+  "engine": "http_json",
+  "enabled": true,
+  "priority": 22,
+  "include_in_all": true,
+  "capabilities": ["identify", "cover"],
+  "touched_fields": [
+    "title",
+    "authors",
+    "url",
+    "description",
+    "rating",
+    "cover"
+  ],
+  "requires_api_key": false,
+  "timeout_secs": 12,
+  "request": {
+    "url": "https://www.goodreads.com/book/auto_complete?format=json&q={query}",
+    "headers": {
+      "Accept": "application/json",
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"
+    },
+    "status_hints": {
+      "202": "Goodreads returned an anti-bot challenge — try Open Library or Google Books",
+      "429": "rate-limited by Goodreads — wait briefly and retry"
+    }
+  },
+  "mapping": {
+    "items_path": "",
+    "id": { "path": "bookId" },
+    "title": {
+      "path": "bookTitleBare",
+      "fallback_path": "title"
+    },
+    "authors": {
+      "path": "author.name",
+      "as_array": true
+    },
+    "url": {
+      "path": "bookUrl",
+      "template": "https://www.goodreads.com{value}"
+    },
+    "cover": {
+      "path": "imageUrl",
+      "replace_from": "._SY75_",
+      "replace_to": "",
+      "replace_http_with_https": true
+    },
+    "description": {
+      "path": "description.html",
+      "strip_html": true
+    },
+    "rating": {
+      "path": "avgRating",
+      "scale": 2.0
+    }
+  },
+  "config": {}
+}

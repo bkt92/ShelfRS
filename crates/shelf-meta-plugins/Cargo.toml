@@ -1,0 +1,20 @@
+[package]
+name = "shelf-meta-plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "shelf-plugin-amazon"
+path = "src/bin/amazon.rs"
+
+[[bin]]
+name = "shelf-plugin-scholar"
+path = "src/bin/scholar.rs"
+
+[dependencies]
+native-tls.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
