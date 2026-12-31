@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShelfRS — Enhanced Ebook Management in Rust</title>
+  <meta name="description" content="Single-binary ebook library server built with Rust and Svelte 5. Drop-in compatible with Calibre metadata.db, built-in reader, personal libraries, metadata plugins, OPDS, Kobo, and native KOReader sync." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237c2d12'/%3E%3Crect x='4' y='4' width='56' height='56' rx='11' fill='none' stroke='%23f5e6d3' stroke-opacity='.35' stroke-width='1.5'/%3E%3Crect x='13' y='16' width='8' height='29' rx='2' fill='%23f7efe2'/%3E%3Crect x='24' y='13' width='8' height='32' rx='2' fill='%23f59e0b'/%3E%3Crect x='35' y='19' width='8' height='26' rx='2' fill='%23f7efe2'/%3E%3Crect x='11' y='47' width='42' height='4' rx='2' fill='%23f7efe2'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #faf7f2;
+      --surface: #fffdf9;
+      --surface-alt: #f3ece1;
+      --ink: #1f1c18;
+      --muted: #655b4e;
+      --border: #e4dac9;
+      --border-strong: #d0c2ac;
+      --accent: #9a3412;
+      --accent-hover: #7c2d12;
+      --accent-soft: #f5e6d8;
+      --accent-text: #8c2f10;
+      --ok-bg: #dcfce7;
+      --ok-ink: #166534;
+      --warn-bg: #fef3c7;
+      --warn-ink: #92400e;
+      --code-bg: #231e19;
+      --code-ink: #f4ece0;
+      --shadow: 0 10px 30px -12px rgba(44, 34, 24, 0.14);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #171411;
+        --surface: #211d18;
+        --surface-alt: #2b251f;
+        --ink: #f1ebe2;
+        --muted: #b1a697;
+        --border: #362f27;
+        --border-strong: #4a4035;
+        --accent: #d97706;
+        --accent-hover: #b45309;
+        --accent-soft: #362516;
+        --accent-text: #fbbf24;
+        --ok-bg: #0f3520;
+        --ok-ink: #86efac;
+        --warn-bg: #3b2a10;
+        --warn-ink: #fcd34d;
+        --code-bg: #120f0c;
+        --code-ink: #f4ece0;
+        --shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.55);
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #171411;
+      --surface: #211d18;
+      --surface-alt: #2b251f;
+      --ink: #f1ebe2;
+      --muted: #b1a697;
+      --border: #362f27;
+      --border-strong: #4a4035;
+      --accent: #d97706;
+      --accent-hover: #b45309;
+      --accent-soft: #362516;
+      --accent-text: #fbbf24;
+      --ok-bg: #0f3520;
+      --ok-ink: #86efac;
+      --warn-bg: #3b2a10;
+      --warn-ink: #fcd34d;
+      --code-bg: #120f0c;
+      --code-ink: #f4ece0;
+      --shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, .serif {
+      font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+      letter-spacing: -0.015em;
+    }
+    a { color: var(--accent-text); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
+
+    /* Navbar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 1.2rem;
+    }
+    .brand:hover { text-decoration: none; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--ink); text-decoration: none; }
+    .theme-btn {
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 0.4rem 0.65rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .theme-btn:hover { border-color: var(--accent); color: var(--accent-text); }
+
+    /* Hero */
+    .hero {
+      padding: 4.25rem 0 3.25rem;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 2.5rem;
+      align-items: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.3rem 0.8rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+    }
+    .hero h1 {
+      font-size: clamp(2.2rem, 4.5vw, 3.35rem);
+      line-height: 1.1;
+      margin: 1rem 0 1rem;
+    }
+    .hero p {
+      font-size: 1.05rem;
+      color: var(--muted);
+      margin: 0 0 1.6rem;
+      max-width: 58ch;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.72rem 1.25rem;
+      border-radius: 12px;
+      font-size: 0.92rem;
+      font-weight: 650;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 8px 20px -10px rgba(154, 52, 18, 0.55);
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent-text); }
+
+    .hero-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 1.35rem;
+      box-shadow: var(--shadow);
+    }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.85rem;
+      margin-bottom: 1rem;
+    }
+    .stat {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.85rem;
+    }
+    .stat .val { font-size: 1.45rem; font-weight: 800; color: var(--accent-text); }
+    .stat .lbl { font-size: 0.78rem; color: var(--muted); }
+    .mini-terminal {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+    .mini-terminal .dim { color: #9c8f7f; }
+    .mini-terminal .hi { color: #fbbf24; }
+
+    /* Sections */
+    section { padding: 3rem 0; border-top: 1px solid var(--border); }
+    .sec-head { margin-bottom: 1.75rem; }
+    .sec-head h2 { font-size: 1.9rem; margin: 0 0 0.4rem; }
+    .sec-head p { margin: 0; color: var(--muted); max-width: 65ch; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.25rem;
+    }
+    .card h3 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .card-icon {
+      display: inline-flex;
+      width: 36px; height: 36px;
+      align-items: center; justify-content: center;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-size: 1.05rem;
+      margin-bottom: 0.75rem;
+    }
+
+    /* Deploy Tabs */
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+    .tab-btn {
+      cursor: pointer;
+      padding: 0.5rem 0.95rem;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .code-wrap { position: relative; }
+    pre {
+      margin: 0;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 14px;
+      padding: 1.15rem 1.25rem;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      line-height: 1.55;
+      border: 1px solid var(--border);
+    }
+    .copy-btn {
+      position: absolute;
+      top: 0.65rem;
+      right: 0.65rem;
+      cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.08);
+      color: #f4ece0;
+      border-radius: 8px;
+      padding: 0.28rem 0.6rem;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .copy-btn:hover { background: rgba(255,255,255,0.18); }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
+    th {
+      background: var(--surface-alt);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    tr:last-child td { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 0.16rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .badge-muted { background: var(--surface-alt); color: var(--muted); border: 1px solid var(--border); }
+
+    .note {
+      margin-top: 1rem;
+      padding: 0.9rem 1.1rem;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      font-size: 0.88rem;
+    }
+    code.inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--surface-alt);
+      padding: 0.12rem 0.35rem;
+      border-radius: 6px;
+      font-size: 0.85em;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2rem 0 2.5rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .foot-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+      align-items: center;
+    }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding-top: 2.5rem; }
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+      .nav-links a.hide-sm { display: none; }
+    }
+    @media (max-width: 580px) {
+      .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="#top" class="brand">
+        <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#7c2d12"/>
+          <rect x="4" y="4" width="56" height="56" rx="11" fill="none" stroke="#f5e6d3" stroke-opacity="0.35" stroke-width="1.5"/>
+          <rect x="13" y="16" width="8" height="29" rx="2" fill="#f7efe2"/>
+          <rect x="24" y="13" width="8" height="32" rx="2" fill="#f59e0b"/>
+          <rect x="35" y="19" width="8" height="26" rx="2" fill="#f7efe2"/>
+          <rect x="11" y="47" width="42" height="4" rx="2" fill="#f7efe2"/>
+        </svg>
+        <span class="serif">ShelfRS</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features" class="hide-sm">Features</a>
+        <a href="#deploy">Deploy</a>
+        <a href="#plugins" class="hide-sm">Plugins</a>
+        <a href="#architecture" class="hide-sm">Architecture</a>
+        <a href="https://github.com/bkt92/ShelfRS" target="_blank" rel="noopener">GitHub</a>
+        <button id="themeToggle" class="theme-btn" type="button" aria-label="Toggle theme">Theme</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <!-- Hero -->
+    <div class="hero">
+      <div>
+        <span class="pill">v0.6.28 · First Release · GPL-3.0-or-later</span>
+        <h1>A fast, warm ebook server powered by Rust &amp; Calibre.</h1>
+        <p>
+          <strong>ShelfRS</strong> turns any Calibre library (<code class="inline">metadata.db</code>) into a fast, single-binary web app with a built-in reader, personal &amp; family libraries, multi-select filtering, hot-reloadable metadata plugins, OIDC/LDAP SSO, OPDS, Kobo, and native KOReader sync — with <strong>zero Python required</strong>.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/bkt92/ShelfRS/releases/latest" target="_blank" rel="noopener">Download Latest Release</a>
+          <a class="btn btn-secondary" href="#deploy">Deployment Guide</a>
+          <a class="btn btn-secondary" href="https://github.com/bkt92/ShelfRS" target="_blank" rel="noopener">View on GitHub</a>
+        </div>
+      </div>
+
+      <div class="hero-card">
+        <div class="stat-grid">
+          <div class="stat">
+            <div class="val serif">1 binary</div>
+            <div class="lbl">Embedded Svelte 5 SPA</div>
+          </div>
+          <div class="stat">
+            <div class="val serif">21+</div>
+            <div class="lbl">Ebook &amp; audio formats</div>
+          </div>
+          <div class="stat">
+            <div class="val serif">10</div>
+            <div class="lbl">Hot-reload metadata plugins</div>
+          </div>
+          <div class="stat">
+            <div class="val serif">0 Python</div>
+            <div class="lbl">Pure Rust backend &amp; scrapers</div>
+          </div>
+        </div>
+        <div class="mini-terminal">
+          <span class="dim"># Start in seconds</span><br/>
+          <span class="hi">$</span> ./shelfrs -p ./data/app.db \<br/>
+          &nbsp;&nbsp;&nbsp;&nbsp;--library /srv/books \<br/>
+          &nbsp;&nbsp;&nbsp;&nbsp;-i 0.0.0.0 --port 8083<br/>
+          <span class="dim">INFO shelf_web: listening on http://0.0.0.0:8083</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Features -->
+    <section id="features">
+      <div class="sec-head">
+        <h2>Everything you need for a self-hosted library</h2>
+        <p>Built for speed, simplicity, and daily reading across desktops, phones, and e-ink devices.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-icon">📚</div>
+          <h3>Personal, Shared &amp; Kids Libraries</h3>
+          <p>Default straight into <em>My Library</em> while still searching across all permitted books. Create shared collections and approve uploads for child accounts.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🔎</div>
+          <h3>Multi-Select Filters &amp; FTS5</h3>
+          <p>Combine multiple Authors, Tags, Series, Publishers, and Languages with Format, Rating, Metadata Completeness, Dates, File Size, and full-text search.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">📖</div>
+          <h3>Unified In-Browser Reader</h3>
+          <p>Powered by <code class="inline">foliate-js</code> + PDF.js with auto-hide chrome, custom grouped fonts (real Bold/Italic), highlights, TTS, and synced progress.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🏷️</div>
+          <h3>Admin Taxonomy Manager</h3>
+          <p>Create, rename (with smart merge), delete (automatically unlinks from all books), and assign books across Authors, Tags, Series, Publishers, Languages, and Ratings.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🔐</div>
+          <h3>OIDC / Authelia, LDAP &amp; Proxy Auth</h3>
+          <p>Connect Authelia, Authentik, Keycloak, OpenLDAP, LLDAP, Active Directory, or reverse-proxy headers with encrypted secret storage and group role mapping.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🔄</div>
+          <h3>OPDS, Kobo &amp; Native KOReader Sync</h3>
+          <p>Sync progress directly with KOReader (no external plugin needed), connect Kobo devices, browse via OPDS Atom XML, and email books to Kindle/eReaders.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Deploy -->
+    <section id="deploy">
+      <div class="sec-head">
+        <h2>Deployment Guide</h2>
+        <p>Choose the setup that fits your server — from a 30-second binary test to production systemd behind Caddy or Nginx.</p>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" type="button" data-tab="binary">Prebuilt Binary</button>
+        <button class="tab-btn" type="button" data-tab="source">Build from Source</button>
+        <button class="tab-btn" type="button" data-tab="systemd">systemd Service</button>
+        <button class="tab-btn" type="button" data-tab="proxy">Caddy / Nginx</button>
+        <button class="tab-btn" type="button" data-tab="tls">Native HTTPS</button>
+      </div>
+
+      <div class="tab-panel active" data-panel="binary">
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre>mkdir -p /opt/shelfrs/data &amp;&amp; cd /opt/shelfrs
+tar -xzf shelfrs-v0.6.28-x86_64-unknown-linux-gnu.tar.gz
+chmod +x shelfrs metadata_plugins/*/plugin
+
+./shelfrs \
+  -p ./data/app.db \
+  --library /path/to/calibre-library \
+  -i 0.0.0.0 \
+  --port 8083</pre>
+        </div>
+        <div class="note">
+          <strong>First login:</strong> On a new <code class="inline">app.db</code>, the default account is <code class="inline">admin</code> / <code class="inline">admin123</code>. Change it immediately in <strong>Profile → Security &amp; SSO</strong> or run <code class="inline">./shelfrs -p ./data/app.db -s admin:YourStrongPassword</code>.
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="source">
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre>git clone https://github.com/bkt92/ShelfRS.git
+cd ShelfRS
+
+# 1. Build frontend SPA (embedded into the Rust binary)
+cd frontend &amp;&amp; npm ci &amp;&amp; npm run build &amp;&amp; cd ..
+
+# 2. Build release binary
+cargo build --release --bin shelfrs
+
+# 3. Build standalone metadata scrapers (amazon, scholar)
+./metadata_plugins/build-plugins.sh
+
+# 4. Run
+./target/release/shelfrs -p ./app.db --library /path/to/calibre-library -i 0.0.0.0 --port 8083</pre>
+        </div>
+        <div class="note">
+          <strong>Prerequisites:</strong> Rust stable (1.80+), Node.js 20+, <code class="inline">libsqlite3-0</code>, <code class="inline">libssl-dev</code>, and <code class="inline">pkg-config</code>.
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="systemd">
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre># /etc/systemd/system/shelfrs.service
+[Unit]
+Description=ShelfRS Ebook Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=shelfrs
+Group=shelfrs
+WorkingDirectory=/opt/shelfrs
+Environment="RUST_LOG=info"
+Environment="CW_METADATA_PLUGINS_DIR=/opt/shelfrs/metadata_plugins"
+ExecStart=/opt/shelfrs/shelfrs -p /opt/shelfrs/data/app.db --library /srv/books -i 127.0.0.1 --port 8083
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+# Enable &amp; start:
+# sudo systemctl daemon-reload &amp;&amp; sudo systemctl enable --now shelfrs</pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="proxy">
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre># Caddy
+books.example.com {
+    reverse_proxy 127.0.0.1:8083
+}
+
+# Nginx
+server {
+    listen 443 ssl http2;
+    server_name books.example.com;
+    client_max_body_size 300M;
+
+    location / {
+        proxy_pass http://127.0.0.1:8083;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 120s;
+    }
+}</pre>
+        </div>
+        <div class="note">
+          <strong>SSO callback tip:</strong> <code class="inline">X-Forwarded-Proto</code> and <code class="inline">X-Forwarded-Host</code> ensure OAuth2/OIDC callbacks (<code class="inline">/auth/oidc/callback</code>) match your public HTTPS domain automatically.
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="tls">
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre>./shelfrs \
+  -p ./data/app.db \
+  --library /srv/books \
+  -i 0.0.0.0 --port 8443 \
+  -c /etc/letsencrypt/live/books.example.com/fullchain.pem \
+  -k /etc/letsencrypt/live/books.example.com/privkey.pem</pre>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top: 1.25rem;">
+        <strong>What to back up:</strong> <code class="inline">data/app.db</code>, <code class="inline">data/.key</code> (decrypts stored API/SMTP/OIDC secrets), <code class="inline">reader_assets/</code> (custom fonts, backgrounds, dictionaries, FTS index), and your Calibre library folder. Schema migrations run automatically on startup.
+      </div>
+    </section>
+
+    <!-- Metadata Plugins -->
+    <section id="plugins">
+      <div class="sec-head">
+        <h2>Hot-Reloadable Metadata Plugins</h2>
+        <p>Configure default provider, fallback chain, and Fernet-encrypted API keys right in <strong>Admin → Metadata &amp; Plugins</strong>.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>Engine</th>
+              <th>API Key</th>
+              <th>In &ldquo;All&rdquo;</th>
+              <th>Highlights</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Google Books (Atom)</strong> <code class="inline">google_atom</code></td><td>Atom XML</td><td><span class="badge badge-ok">Free</span></td><td>Yes</td><td>Calibre-style Atom feed, avoids v1 anonymous quota limits</td></tr>
+            <tr><td><strong>Open Library</strong> <code class="inline">openlibrary</code></td><td>HTTP JSON</td><td><span class="badge badge-ok">Free</span></td><td>Yes</td><td>Fast JSON search, subjects, ratings &amp; covers</td></tr>
+            <tr><td><strong>Goodreads</strong> <code class="inline">goodreads</code></td><td>HTTP JSON</td><td><span class="badge badge-ok">Free</span></td><td>Yes</td><td>EN/VI/ISBN autocomplete, ratings &amp; full-res covers</td></tr>
+            <tr><td><strong>Apple Books</strong> <code class="inline">itunes</code></td><td>HTTP JSON</td><td><span class="badge badge-ok">Free</span></td><td>Yes</td><td>600px artwork, synopsis, genres; configurable store country</td></tr>
+            <tr><td><strong>IBDb</strong> <code class="inline">ibdb</code></td><td>HTTP JSON</td><td><span class="badge badge-ok">Free</span></td><td>Yes</td><td>Publisher, release date, synopsis &amp; ISBNdb covers</td></tr>
+            <tr><td><strong>Amazon</strong> <code class="inline">amazon</code></td><td>Rust Scraper</td><td><span class="badge badge-ok">Free</span></td><td>No</td><td>Parallel <code class="inline">/dp/ASIN</code> enrichment: description, tags, publisher, full-res cover</td></tr>
+            <tr><td><strong>Douban</strong> <code class="inline">douban</code></td><td>HTTP JSON</td><td><span class="badge badge-ok">Free</span></td><td>No</td><td>Public suggest JSON for Chinese &amp; international books</td></tr>
+            <tr><td><strong>Scholar (CrossRef)</strong> <code class="inline">scholar</code></td><td>Rust Scraper</td><td><span class="badge badge-ok">Free</span></td><td>No</td><td>Academic books &amp; papers via CrossRef REST API</td></tr>
+            <tr><td><strong>Google Books v1</strong> <code class="inline">google_books</code></td><td>HTTP JSON</td><td><span class="badge badge-warn">Required</span></td><td>No</td><td>Unlocks once a personal Google Books API key is entered</td></tr>
+            <tr><td><strong>ComicVine</strong> <code class="inline">comicvine</code></td><td>HTTP JSON</td><td><span class="badge badge-warn">Required</span></td><td>No</td><td>Comics &amp; graphic novels (API key required to enable)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section id="architecture">
+      <div class="sec-head">
+        <h2>Architecture</h2>
+        <p>Clean 8-crate Rust workspace paired with an embedded Svelte 5 + Vite + Tailwind v4 frontend.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card"><h3><code class="inline">shelf-core</code> &amp; <code class="inline">shelf-auth</code></h3><p>Config, ISO 639-2, validation, i18n, PBKDF2/scrypt verification, Basic/Proxy auth, and Fernet encryption.</p></div>
+        <div class="card"><h3><code class="inline">shelf-db</code> &amp; <code class="inline">shelf-media</code></h3><p>SQLite <code class="inline">app.db</code> + Calibre <code class="inline">metadata.db</code>, taxonomy CRUD, FTS5, 21+ format metadata reader/writer, KFX via <code class="inline">boko</code>.</p></div>
+        <div class="card"><h3><code class="inline">shelf-web</code> &amp; <code class="inline">shelf-services</code></h3><p>Axum 0.8 HTTP/HTTPS server, SPA API, OPDS, Kobo, KOSync, OIDC, LDAP, SMTP/Gmail, and hybrid metadata plugins.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container foot-row">
+      <div><strong>ShelfRS</strong> · Licensed under <strong>GNU GPL v3.0 or later</strong> · Inspired by Calibre-Web, CWA &amp; Calibre</div>
+      <div>
+        <a href="https://github.com/bkt92/ShelfRS" target="_blank" rel="noopener">Repository</a> ·
+        <a href="https://github.com/bkt92/ShelfRS/releases" target="_blank" rel="noopener">Releases</a> ·
+        <a href="https://github.com/bkt92/ShelfRS/blob/master/README.md" target="_blank" rel="noopener">README</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const root = document.documentElement;
+    const saved = localStorage.getItem('shelfrs_site_theme');
+    if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const cur = root.getAttribute('data-theme');
+      const isDark = cur ? cur === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const next = isDark ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('shelfrs_site_theme', next);
+    });
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === id));
+      });
+    });
+
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const pre = btn.parentElement.querySelector('pre');
+        try {
+          await navigator.clipboard.writeText(pre.innerText);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => (btn.textContent = orig), 1400);
+        } catch {}
+      });
+    });
+  </script>
+</body>
+</html>
