@@ -84,7 +84,27 @@ ShelfRS/
 
 ### Option 1: Prebuilt Release Binary (Recommended)
 
-Download the latest archive from **[GitHub Releases](https://github.com/bkt92/ShelfRS/releases)** (for example `shelfrs-v1.0.1-x86_64-unknown-linux-gnu.tar.gz`):
+Download the latest archive from **[GitHub Releases](https://github.com/bkt92/ShelfRS/releases)** (for example `shelfrs-v1.0.1-x86_64-unknown-linux-gnu.tar.gz`).
+
+**Install required runtime libraries:**
+
+The release binary dynamically loads SQLite3 (`libsqlite3.so.0`) and links against OpenSSL 3, zlib, and zstd.
+
+```bash
+# Debian / Ubuntu
+sudo apt-get update && sudo apt-get install -y \
+  ca-certificates libsqlite3-0 libssl3 zlib1g libzstd1
+
+# Fedora / RHEL / Rocky
+sudo dnf install -y ca-certificates sqlite-libs openssl-libs zlib zstd
+
+# Arch Linux
+sudo pacman -S --needed ca-certificates sqlite openssl zlib zstd
+```
+
+> **Optional tools:** Install `calibre` (for `ebook-convert` / `calibredb` conversion and metadata embedding), `kepubify`, or `unrar` if you need those external integrations. ShelfRS auto-detects them in `/opt/calibre`, `/usr/local/bin`, and `/usr/bin`.
+>
+> **Compatibility note:** Release archives are built with the default `x86_64` baseline (no AVX/AVX2 required, so low-power CPUs such as Intel Pentium Silver J5005 are supported). If your OS ships an older `glibc` than the `ubuntu-latest` GitHub runner (e.g., Debian 11 / Ubuntu 20.04), use the Docker image below instead.
 
 ```bash
 # 1. Extract release archive
@@ -107,7 +127,14 @@ Open `http://<server-ip>:8083` in your browser.
 
 ### Option 2: Docker & Docker Compose (Prebuilt GHCR Image)
 
-Prebuilt images are published automatically to `ghcr.io/bkt92/shelfrs` (use `:latest` or pin a release like `:1.0.1`).
+Prebuilt images are published automatically to `ghcr.io/bkt92/shelfrs`:
+
+| Tag | Variant | Contents |
+|---|---|---|
+| `:latest`, `:1.0.1` | Standard (lightweight) | `debian:bookworm-slim` + ShelfRS + metadata plugins |
+| `:calibre`, `:1.0.1-calibre` | Calibre-bundled | Same as standard + Debian `calibre` (`ebook-convert`, `calibredb`) |
+
+> To build locally: `docker build -t shelfrs:local .` (lightweight) or `docker build --target runtime-calibre -t shelfrs:calibre .` (with Calibre).
 
 **Quick start with Docker Compose** (create `docker-compose.yml` or edit the bundled [docker-compose.yml](docker-compose.yml)):
 
@@ -180,7 +207,7 @@ cargo build --release --bin shelfrs
 ./target/release/shelfrs -p ./app.db --library /path/to/calibre-library -i 0.0.0.0 --port 8083
 ```
 
-### Option 3: systemd Service (Linux Production)
+### Option 4: systemd Service (Linux Production)
 
 Create `/etc/systemd/system/shelfrs.service`:
 
@@ -214,7 +241,7 @@ sudo systemctl enable --now shelfrs
 sudo systemctl status shelfrs
 ```
 
-### Option 4: Reverse Proxy (Caddy / Nginx)
+### Option 5: Reverse Proxy (Caddy / Nginx)
 
 #### Caddy
 ```caddy
@@ -245,7 +272,7 @@ server {
 
 > **Tip:** `X-Forwarded-Proto` and `X-Forwarded-Host` are used automatically to build correct OAuth2/OIDC callback URLs (`/auth/oidc/callback`). Increase `client_max_body_size` when uploading large ebooks, fonts, or dictionaries.
 
-### Option 5: Native HTTPS (Without a Reverse Proxy)
+### Option 6: Native HTTPS (Without a Reverse Proxy)
 
 ```bash
 ./shelfrs \

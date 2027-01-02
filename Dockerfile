@@ -26,10 +26,10 @@ RUN cargo build --release --bin shelfrs && \
     chmod +x metadata_plugins/amazon/plugin metadata_plugins/scholar/plugin && \
     rm -f metadata_plugins/build-plugins.sh
 
-# Stage 3: Minimal non-root runtime image
-FROM debian:bookworm-slim AS runtime
+# Stage 3: Minimal non-root runtime base
+FROM debian:bookworm-slim AS runtime-base
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl libsqlite3-0 libssl3 \
+    ca-certificates curl libsqlite3-0 libssl3 zlib1g libzstd1 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 1000 shelfrs \
     && useradd --system --uid 1000 --gid shelfrs --home-dir /data --shell /usr/sbin/nologin shelfrs \
@@ -40,7 +40,6 @@ WORKDIR /app
 COPY --from=builder /app/target/release/shelfrs /app/shelfrs
 COPY --from=builder --chown=shelfrs:shelfrs /app/metadata_plugins /app/metadata_plugins
 
-USER shelfrs
 EXPOSE 8083
 VOLUME ["/data", "/library"]
 
@@ -49,3 +48,15 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 
 ENTRYPOINT ["/app/shelfrs"]
 CMD ["-p", "/data/app.db", "--library", "/library", "-i", "0.0.0.0", "--port", "8083"]
+
+# Optional variant with Calibre CLI tools (ebook-convert, calibredb) bundled
+# Build with: docker build --target runtime-calibre -t shelfrs:calibre .
+FROM runtime-base AS runtime-calibre
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    calibre \
+    && rm -rf /var/lib/apt/lists/*
+USER shelfrs
+
+# Default lightweight runtime stage (kept last for plain `docker build .`)
+FROM runtime-base AS runtime
+USER shelfrs

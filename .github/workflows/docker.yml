@@ -34,7 +34,7 @@ jobs:
           V=$(grep -m1 '^version = "' Cargo.toml | cut -d'"' -f2)
           echo "version=$V" >> "$GITHUB_OUTPUT"
 
-      - name: Extract Docker metadata
+      - name: Extract Docker metadata (standard)
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -46,13 +46,38 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
 
-      - name: Build and push image
+      - name: Extract Docker metadata (calibre)
+        id: meta_calibre
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=calibre,enable={{is_default_branch}}
+            type=raw,value=latest-calibre,enable={{is_default_branch}}
+            type=raw,value=${{ steps.ver.outputs.version }}-calibre,enable={{is_default_branch}}
+            type=semver,pattern={{version}}-calibre
+            type=semver,pattern={{major}}.{{minor}}-calibre
+            type=sha,prefix=sha-,suffix=-calibre
+
+      - name: Build and push standard image
         uses: docker/build-push-action@v6
         with:
           context: .
+          target: runtime
           push: true
           platforms: linux/amd64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Build and push Calibre-bundled image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime-calibre
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta_calibre.outputs.tags }}
+          labels: ${{ steps.meta_calibre.outputs.labels }}
+          cache-from: type=gha
